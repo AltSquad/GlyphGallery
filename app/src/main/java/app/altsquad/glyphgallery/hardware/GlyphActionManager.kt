@@ -55,13 +55,15 @@ object GlyphActionManager {
                 override fun onReceive(c: Context?, intent: Intent?) {
                     when (intent?.action) {
                         Intent.ACTION_POWER_CONNECTED -> flashTrigger(app, TriggerType.CHARGING)
-                        Intent.ACTION_BATTERY_LOW -> flashTrigger(app, TriggerType.BATTERY)
+                        Intent.ACTION_USER_PRESENT -> flashTrigger(app, TriggerType.UNLOCK)
+                        Intent.ACTION_SCREEN_OFF -> flashTrigger(app, TriggerType.LOCK)
                     }
                 }
             }
             val filter = IntentFilter().apply {
                 addAction(Intent.ACTION_POWER_CONNECTED)
-                addAction(Intent.ACTION_BATTERY_LOW)
+                addAction(Intent.ACTION_USER_PRESENT)
+                addAction(Intent.ACTION_SCREEN_OFF)
             }
             app.registerReceiver(rx, filter)
             powerReceiver = rx

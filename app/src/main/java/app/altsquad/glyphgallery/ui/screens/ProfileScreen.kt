@@ -41,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -134,6 +135,14 @@ fun ProfileScreen(
         if (!gh.isSignedIn) {
             item {
                 val activeCode = gh.activeDeviceCode
+                LaunchedEffect(activeCode?.userCode) {
+                    val code = activeCode ?: return@LaunchedEffect
+                    copyToClipboard(context, "GitHub Code", code.userCode)
+                    vm.showToast("Код ${code.userCode} скопирован — вставьте его на GitHub")
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(code.verificationUri)))
+                    }
+                }
                 SegmentedCard(index = 0, count = 3) {
                     Column(
                         modifier = Modifier.padding(16.dp),
@@ -200,12 +209,12 @@ fun ProfileScreen(
                             }
                         } else {
                             Text(
-                                text = "Вход через GitHub Device Flow",
+                                text = "Вход через GitHub",
                                 style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
-                                text = "Без client_secret в APK. Приложение создаёт и обновляет только репозиторий ${GitHubLibrarySpec.REPO_NAME} с тегом ${GitHubLibrarySpec.REPO_TOPIC}. Токен шифруется через Android Keystore.",
+                                text = "Код скопируется и браузер откроется автоматически. Приложение работает только с репо ${GitHubLibrarySpec.REPO_NAME} (тег ${GitHubLibrarySpec.REPO_TOPIC}), токен хранится в Android Keystore.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -216,7 +225,7 @@ fun ProfileScreen(
                                 ) {
                                     Icon(Icons.Rounded.CloudSync, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Войти по коду")
+                                    Text("Войти через GitHub")
                                 }
                                 FilledTonalButton(onClick = { showTokenDialog = true }) {
                                     Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -232,7 +241,7 @@ fun ProfileScreen(
                 SegmentedSettingRow(
                     index = 1, count = 3,
                     title = "OAuth Client ID",
-                    subtitle = state.githubClientId.ifBlank { "Не задан (нужен только для входа по коду)" },
+                    subtitle = if (state.githubClientId.isNotBlank()) "Встроен (${state.githubClientId.take(8)}...)" else "Не задан",
                     onClick = { showClientIdDialog = true }
                 )
             }

@@ -15,7 +15,7 @@ import app.altsquad.glyphgallery.data.SampleCatalog
 import app.altsquad.glyphgallery.model.GlyphDesign
 import app.altsquad.glyphgallery.model.GlyphDevice
 import app.altsquad.glyphgallery.model.GlyphMatrixMask
-import app.altsquad.glyphgallery.model.GlyphSlot
+import app.altsquad.glyphgallery.model.ToySlot
 import app.altsquad.glyphgallery.model.PlaybackDirection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -143,11 +143,11 @@ class GlyphToyService : Service() {
         activeSlotIndex = (activeSlotIndex + 1) % slots.size
     }
 
-    private fun loadWorkspaceSlots(): List<GlyphSlot> = runCatching {
+    private fun loadWorkspaceSlots(): List<ToySlot> = runCatching {
         LocalGlyphStore(applicationContext).load().slots
     }.getOrDefault(emptyList())
 
-    private fun loadActivePair(): Pair<GlyphSlot?, GlyphDesign?> {
+    private fun loadActivePair(): Pair<ToySlot?, GlyphDesign?> {
         val store = LocalGlyphStore(applicationContext)
         val ws = runCatching { store.load() }.getOrNull() ?: return null to null
         val slots = ws.slots

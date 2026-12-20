@@ -13,9 +13,9 @@ import kotlinx.serialization.json.Json
 import java.io.File
 
 /**
- * Decentralized GitHub repository implementation of [GlyphRepository].
- * Uses `ETag` caching (`If-None-Match` -> 304) and merges verified community designs
- * with the built-in offline catalog.
+ * Pure decentralized GitHub catalog repository.
+ * No hardcoded sample glyphs are injected into Explore/Recommendations — everything comes
+ * from public `glyph-gallery-library` repositories (including `AltSquad/glyph-gallery-library`).
  */
 class GitHubGlyphRepository(
     context: Context,
@@ -24,7 +24,6 @@ class GitHubGlyphRepository(
 
     private val cacheFile = File(context.filesDir, "github_catalog_cache.json")
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
-    private val fallback = OfflineGlyphRepository()
 
     override val backendName: String = "GitHub (glyph-gallery-library)"
     override val isOnline: Boolean = true
@@ -49,17 +48,19 @@ class GitHubGlyphRepository(
 
     override suspend fun loadCatalog(): List<GlyphDesign> {
         val cache = loadCache()
-        return (cache.designs + SampleCatalog.designs).distinctBy { it.id }
+        val starsByAuthor = cache.repos.associate { "@${it.owner}".lowercase() to it.stars }
+        return cache.designs.sortedByDescending { starsByAuthor[it.author.lowercase()] ?: 0 }
     }
 
-    override suspend fun loadPacks(): List<GlyphPack> = fallback.loadPacks()
-    override suspend fun loadStories(): List<GlyphStory> = fallback.loadStories()
+    override suspend fun loadPacks(): List<GlyphPack> = emptyList()
+    override suspend fun loadStories(): List<GlyphStory> = emptyList()
 
     suspend fun syncFromGitHub(token: String?): Result<List<GlyphDesign>> {
         val prev = loadCache()
         return when (val res = api.searchLibraryRepos(token, prev.searchEtag)) {
             is SearchResult.NotModified -> {
-                Result.success((prev.designs + SampleCatalog.designs).distinctBy { it.id })
+                val starsByAuthor = prev.repos.associate { "@${it.owner}".lowercase() to it.stars }
+                Result.success(prev.designs.sortedByDescending { starsByAuthor[it.author.lowercase()] ?: 0 })
             }
             is SearchResult.Err -> {
                 Result.failure(IllegalStateException(res.message))
@@ -72,17 +73,19 @@ class GitHubGlyphRepository(
                     fileEtags = nextEtags
                     collected.addAll(repoDesigns)
                 }
-                val mergedRemote = (collected + prev.designs).distinctBy { it.id }.take(200)
+                val mergedRemote = (collected + prev.designs).distinctBy { it.id }.take(500)
+                val starsByAuthor = res.value.associate { "@${it.owner}".lowercase() to it.stars }
+                val sorted = mergedRemote.sortedByDescending { starsByAuthor[it.author.lowercase()] ?: 0 }
                 saveCache(
                     GitHubCatalogCache(
                         searchEtag = res.etag,
                         fileEtags = fileEtags,
                         repos = res.value,
-                        designs = mergedRemote,
+                        designs = sorted,
                         lastSyncMs = System.currentTimeMillis()
                     )
                 )
-                Result.success((mergedRemote + SampleCatalog.designs).distinctBy { it.id })
+                Result.success(sorted)
             }
         }
     }

@@ -3,7 +3,6 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.VIBRATE" />
-    <!-- Required only when driving physical Nothing Glyph hardware via optional SDK AAR -->
     <uses-permission android:name="com.nothing.ketchum.permission.ENABLE" />
 
     <application
@@ -15,7 +14,6 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.GlyphGallery">
 
-        <!-- For Nothing OS < Android 16 debug mode, replace "test" with your NothingKey -->
         <meta-data
             android:name="NothingKey"
             android:value="test" />
@@ -30,28 +28,112 @@
             </intent-filter>
         </activity>
 
-        <!-- Template Glyph Toy service for Nothing Phone (3) and (4a) Pro -->
+        <!-- Real notification listener for Alerts tab -->
         <service
-            android:name=".hardware.GlyphToyService"
-            android:exported="true">
+            android:name=".hardware.GlyphNotificationService"
+            android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
-                <action android:name="com.nothing.glyph.TOY" />
+                <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
-            <meta-data
-                android:name="com.nothing.glyph.toy.name"
-                android:resource="@string/toy_name" />
-            <meta-data
-                android:name="com.nothing.glyph.toy.summary"
-                android:resource="@string/toy_summary" />
-            <meta-data
-                android:name="com.nothing.glyph.toy.image"
-                android:resource="@drawable/ic_launcher_foreground" />
-            <meta-data
-                android:name="com.nothing.glyph.toy.aod_support"
-                android:value="1" />
-            <meta-data
-                android:name="com.nothing.glyph.toy.longpress"
-                android:value="1" />
+        </service>
+
+        <!-- 12 selectable Glyph Toy slots (beating Glyph Museum's 10-slot cap) -->
+        <service android:name=".hardware.GlyphToySlot1Service" android:exported="true" android:enabled="true">
+            <intent-filter><action android:name="com.nothing.glyph.TOY" /></intent-filter>
+            <meta-data android:name="com.nothing.glyph.toy.name" android:resource="@string/toy_name_1" />
+            <meta-data android:name="com.nothing.glyph.toy.summary" android:resource="@string/toy_summary" />
+            <meta-data android:name="com.nothing.glyph.toy.image" android:resource="@drawable/glyph_toy_preview" />
+            <meta-data android:name="com.nothing.glyph.toy.aod_support" android:value="1" />
+            <meta-data android:name="com.nothing.glyph.toy.longpress" android:value="1" />
+        </service>
+        <service android:name=".hardware.GlyphToySlot2Service" android:exported="true" android:enabled="true">
+            <intent-filter><action android:name="com.nothing.glyph.TOY" /></intent-filter>
+            <meta-data android:name="com.nothing.glyph.toy.name" android:resource="@string/toy_name_2" />
+            <meta-data android:name="com.nothing.glyph.toy.summary" android:resource="@string/toy_summary" />
+            <meta-data android:name="com.nothing.glyph.toy.image" android:resource="@drawable/glyph_toy_preview" />
+            <meta-data android:name="com.nothing.glyph.toy.aod_support" android:value="1" />
+            <meta-data android:name="com.nothing.glyph.toy.longpress" android:value="1" />
+        </service>
+        <service android:name=".hardware.GlyphToySlot3Service" android:exported="true" android:enabled="true">
+            <intent-filter><action android:name="com.nothing.glyph.TOY" /></intent-filter>
+            <meta-data android:name="com.nothing.glyph.toy.name" android:resource="@string/toy_name_3" />
+            <meta-data android:name="com.nothing.glyph.toy.summary" android:resource="@string/toy_summary" />
+            <meta-data android:name="com.nothing.glyph.toy.image" android:resource="@drawable/glyph_toy_preview" />
+            <meta-data android:name="com.nothing.glyph.toy.aod_support" android:value="1" />
+            <meta-data android:name="com.nothing.glyph.toy.longpress" android:value="1" />
+        </service>
+        <service android:name=".hardware.GlyphToySlot4Service" android:exported="true" android:enabled="false">
+            <intent-filter><action android:name="com.nothing.glyph.TOY" /></intent-filter>
+            <meta-data android:name="com.nothing.glyph.toy.name" android:resource="@string/toy_name_4" />
+            <meta-data android:name="com.nothing.glyph.toy.summary" android:resource="@string/toy_summary" />
+            <meta-data android:name="com.nothing.glyph.toy.image" android:resource="@drawable/glyph_toy_preview" />
+            <meta-data android:name="com.nothing.glyph.toy.aod_support" android:value="1" />
+            <meta-data android:name="com.nothing.glyph.toy.longpress" android:value="1" />
+        </service>
+        <service android:name=".hardware.GlyphToySlot5Service" android:exported="true" android:enabled="false">
+            <intent-filter><action android:name="com.nothing.glyph.TOY" /></intent-filter>
+            <meta-data android:name="com.nothing.glyph.toy.name" android:resource="@string/toy_name_5" />
+            <meta-data android:name="com.nothing.glyph.toy.summary" android:resource="@string/toy_summary" />
+            <meta-data android:name="com.nothing.glyph.toy.image" android:resource="@drawable/glyph_toy_preview" />
+            <meta-data android:name="com.nothing.glyph.toy.aod_support" android:value="1" />
+            <meta-data android:name="com.nothing.glyph.toy.longpress" android:value="1" />
+        </service>
+        <service android:name=".hardware.GlyphToySlot6Service" android:exported="true" android:enabled="false">
+            <intent-filter><action android:name="com.nothing.glyph.TOY" /></intent-filter>
+            <meta-data android:name="com.nothing.glyph.toy.name" android:resource="@string/toy_name_6" />
+            <meta-data android:name="com.nothing.glyph.toy.summary" android:resource="@string/toy_summary" />
+            <meta-data android:name="com.nothing.glyph.toy.image" android:resource="@drawable/glyph_toy_preview" />
+            <meta-data android:name="com.nothing.glyph.toy.aod_support" android:value="1" />
+            <meta-data android:name="com.nothing.glyph.toy.longpress" android:value="1" />
+        </service>
+        <service android:name=".hardware.GlyphToySlot7Service" android:exported="true" android:enabled="false">
+            <intent-filter><action android:name="com.nothing.glyph.TOY" /></intent-filter>
+            <meta-data android:name="com.nothing.glyph.toy.name" android:resource="@string/toy_name_7" />
+            <meta-data android:name="com.nothing.glyph.toy.summary" android:resource="@string/toy_summary" />
+            <meta-data android:name="com.nothing.glyph.toy.image" android:resource="@drawable/glyph_toy_preview" />
+            <meta-data android:name="com.nothing.glyph.toy.aod_support" android:value="1" />
+            <meta-data android:name="com.nothing.glyph.toy.longpress" android:value="1" />
+        </service>
+        <service android:name=".hardware.GlyphToySlot8Service" android:exported="true" android:enabled="false">
+            <intent-filter><action android:name="com.nothing.glyph.TOY" /></intent-filter>
+            <meta-data android:name="com.nothing.glyph.toy.name" android:resource="@string/toy_name_8" />
+            <meta-data android:name="com.nothing.glyph.toy.summary" android:resource="@string/toy_summary" />
+            <meta-data android:name="com.nothing.glyph.toy.image" android:resource="@drawable/glyph_toy_preview" />
+            <meta-data android:name="com.nothing.glyph.toy.aod_support" android:value="1" />
+            <meta-data android:name="com.nothing.glyph.toy.longpress" android:value="1" />
+        </service>
+        <service android:name=".hardware.GlyphToySlot9Service" android:exported="true" android:enabled="false">
+            <intent-filter><action android:name="com.nothing.glyph.TOY" /></intent-filter>
+            <meta-data android:name="com.nothing.glyph.toy.name" android:resource="@string/toy_name_9" />
+            <meta-data android:name="com.nothing.glyph.toy.summary" android:resource="@string/toy_summary" />
+            <meta-data android:name="com.nothing.glyph.toy.image" android:resource="@drawable/glyph_toy_preview" />
+            <meta-data android:name="com.nothing.glyph.toy.aod_support" android:value="1" />
+            <meta-data android:name="com.nothing.glyph.toy.longpress" android:value="1" />
+        </service>
+        <service android:name=".hardware.GlyphToySlot10Service" android:exported="true" android:enabled="false">
+            <intent-filter><action android:name="com.nothing.glyph.TOY" /></intent-filter>
+            <meta-data android:name="com.nothing.glyph.toy.name" android:resource="@string/toy_name_10" />
+            <meta-data android:name="com.nothing.glyph.toy.summary" android:resource="@string/toy_summary" />
+            <meta-data android:name="com.nothing.glyph.toy.image" android:resource="@drawable/glyph_toy_preview" />
+            <meta-data android:name="com.nothing.glyph.toy.aod_support" android:value="1" />
+            <meta-data android:name="com.nothing.glyph.toy.longpress" android:value="1" />
+        </service>
+        <service android:name=".hardware.GlyphToySlot11Service" android:exported="true" android:enabled="false">
+            <intent-filter><action android:name="com.nothing.glyph.TOY" /></intent-filter>
+            <meta-data android:name="com.nothing.glyph.toy.name" android:resource="@string/toy_name_11" />
+            <meta-data android:name="com.nothing.glyph.toy.summary" android:resource="@string/toy_summary" />
+            <meta-data android:name="com.nothing.glyph.toy.image" android:resource="@drawable/glyph_toy_preview" />
+            <meta-data android:name="com.nothing.glyph.toy.aod_support" android:value="1" />
+            <meta-data android:name="com.nothing.glyph.toy.longpress" android:value="1" />
+        </service>
+        <service android:name=".hardware.GlyphToySlot12Service" android:exported="true" android:enabled="false">
+            <intent-filter><action android:name="com.nothing.glyph.TOY" /></intent-filter>
+            <meta-data android:name="com.nothing.glyph.toy.name" android:resource="@string/toy_name_12" />
+            <meta-data android:name="com.nothing.glyph.toy.summary" android:resource="@string/toy_summary" />
+            <meta-data android:name="com.nothing.glyph.toy.image" android:resource="@drawable/glyph_toy_preview" />
+            <meta-data android:name="com.nothing.glyph.toy.aod_support" android:value="1" />
+            <meta-data android:name="com.nothing.glyph.toy.longpress" android:value="1" />
         </service>
     </application>
 </manifest>

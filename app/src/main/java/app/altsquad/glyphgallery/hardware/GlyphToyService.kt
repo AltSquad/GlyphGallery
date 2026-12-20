@@ -34,14 +34,14 @@ import kotlin.math.roundToInt
  * `MSG_GLYPH_TOY_DATA`, `EVENT_AOD`, `EVENT_CHANGE`) and renders the active slot design
  * onto the physical rear matrix on both Phone (3) and Phone (4a) Pro (AOD-only).
  */
-class GlyphToyService : Service() {
+open class GlyphToyService(private val fixedSlotIndex: Int = -1) : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val mainHandler = Handler(Looper.getMainLooper())
     private var playbackJob: Job? = null
     private var unbindTurnOffRunnable: Runnable? = null
 
-    private var activeSlotIndex: Int = 0
+    private var activeSlotIndex: Int = fixedSlotIndex.coerceAtLeast(0)
     private var frameIndex: Int = 0
     private var pingDir: Int = 1
     private var breathePhase: Float = 0f
@@ -153,8 +153,16 @@ class GlyphToyService : Service() {
         val slots = ws.slots
         if (slots.isEmpty()) return null to null
         val slot = slots.getOrElse(activeSlotIndex.coerceIn(0, slots.lastIndex)) { slots.first() }
+        val remoteDesigns = runCatching {
+            val cacheFile = java.io.File(applicationContext.filesDir, "github_catalog_cache.json")
+            if (cacheFile.exists()) {
+                kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<app.altsquad.glyphgallery.github.GitHubCatalogCache>(cacheFile.readText()).designs
+            } else emptyList()
+        }.getOrDefault(emptyList())
         val design = ws.drafts.firstOrNull { it.id == slot.designId }
+            ?: remoteDesigns.firstOrNull { it.id == slot.designId }
             ?: SampleCatalog.designs.firstOrNull { it.id == slot.designId }
+            ?: remoteDesigns.firstOrNull()
             ?: SampleCatalog.designs.firstOrNull()
         return slot to design
     }

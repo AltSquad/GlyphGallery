@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.altsquad.glyphgallery.ui.screens.CreateScreen
+import app.altsquad.glyphgallery.ui.screens.AuthorProfileDialog
 import app.altsquad.glyphgallery.ui.screens.DesignDetailSheet
 import app.altsquad.glyphgallery.ui.screens.ExploreScreen
 import app.altsquad.glyphgallery.ui.screens.MatrixScreen
@@ -44,6 +45,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        app.altsquad.glyphgallery.hardware.GlyphActionManager.start(this)
         setContent {
             val vm: GlyphViewModel = viewModel()
             val state by vm.uiState.collectAsState()
@@ -119,6 +121,15 @@ private fun GlyphGalleryRoot(
             state = state,
             vm = vm,
             onDismiss = { vm.openDetail(null) }
+        )
+    }
+    val selectedAuthor = state.selectedAuthor
+    if (selectedAuthor != null) {
+        AuthorProfileDialog(
+            author = selectedAuthor,
+            state = state,
+            vm = vm,
+            onDismiss = { vm.openAuthor(null) }
         )
     }
 }

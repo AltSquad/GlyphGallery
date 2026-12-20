@@ -2,4 +2,16 @@
     <string name="app_name">Glyph Gallery</string>
     <string name="toy_name">Glyph Gallery</string>
     <string name="toy_summary">Открытый каталог и редактор матричных дизайнов</string>
+    <string name="toy_name_1">Glyph Gallery #1</string>
+    <string name="toy_name_2">Glyph Gallery #2</string>
+    <string name="toy_name_3">Glyph Gallery #3</string>
+    <string name="toy_name_4">Glyph Gallery #4</string>
+    <string name="toy_name_5">Glyph Gallery #5</string>
+    <string name="toy_name_6">Glyph Gallery #6</string>
+    <string name="toy_name_7">Glyph Gallery #7</string>
+    <string name="toy_name_8">Glyph Gallery #8</string>
+    <string name="toy_name_9">Glyph Gallery #9</string>
+    <string name="toy_name_10">Glyph Gallery #10</string>
+    <string name="toy_name_11">Glyph Gallery #11</string>
+    <string name="toy_name_12">Glyph Gallery #12</string>
 </resources>

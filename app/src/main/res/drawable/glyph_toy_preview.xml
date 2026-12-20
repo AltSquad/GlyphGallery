@@ -1,0 +1,11 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#08080A" android:pathData="M54,4A50,50 0 1,1 53.99,4Z" />
+    <!-- Outer ring -->
+    <path android:fillColor="#44444C" android:pathData="M54,18a4,4 0 1,0 0.01,0Z M72,23a4,4 0 1,0 0.01,0Z M85,36a4,4 0 1,0 0.01,0Z M90,54a4,4 0 1,0 0.01,0Z M85,72a4,4 0 1,0 0.01,0Z M72,85a4,4 0 1,0 0.01,0Z M54,90a4,4 0 1,0 0.01,0Z M36,85a4,4 0 1,0 0.01,0Z M23,72a4,4 0 1,0 0.01,0Z M18,54a4,4 0 1,0 0.01,0Z M23,36a4,4 0 1,0 0.01,0Z M36,23a4,4 0 1,0 0.01,0Z" />
+    <!-- Bright matrix pattern -->
+    <path android:fillColor="#F5F5F7" android:pathData="M54,32a5,5 0 1,0 0.01,0Z M39,39a5,5 0 1,0 0.01,0Z M69,39a5,5 0 1,0 0.01,0Z M32,54a5,5 0 1,0 0.01,0Z M54,54a6,6 0 1,0 0.01,0Z M76,54a5,5 0 1,0 0.01,0Z M39,69a5,5 0 1,0 0.01,0Z M69,69a5,5 0 1,0 0.01,0Z M54,76a5,5 0 1,0 0.01,0Z" />
+</vector>

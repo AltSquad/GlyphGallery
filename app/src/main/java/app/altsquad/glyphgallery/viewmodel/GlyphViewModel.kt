@@ -104,6 +104,8 @@ data class GlyphUiState(
     val settings: AppSettings = AppSettings(),
     val editor: EditorState = EditorState(),
     val detailDesignId: String? = null,
+    val selectedAuthor: String? = null,
+    val starredAuthors: Set<String> = emptySet(),
     val toastMessage: String? = null
 ) {
     val allDesigns: List<GlyphDesign>
@@ -711,5 +713,60 @@ class GlyphViewModel(app: Application) : AndroidViewModel(app) {
                 persist()
             }
             .onFailure { err -> showToast("Ошибка импорта: ${err.message ?: "неверный JSON"}") }
+    }
+
+    fun addSlot() {
+        _uiState.update { s ->
+            val nextNum = s.slots.size + 1
+            val defaultDesignId = s.catalog.firstOrNull()?.id ?: s.drafts.firstOrNull()?.id ?: ""
+            val newSlot = ToySlot(
+                id = "slot-$nextNum-${java.util.UUID.randomUUID().toString().take(4)}",
+                name = "Слот $nextNum",
+                designId = defaultDesignId
+            )
+            val updated = s.slots + newSlot
+            app.altsquad.glyphgallery.hardware.GlyphToySlotsController.syncEnabledSlots(getApplication(), updated.size)
+            s.copy(slots = updated, toastMessage = "Добавлен слот $nextNum (до 12 в системе, в приложении без лимита)")
+        }
+        persist()
+    }
+
+    fun resetSlotParams(slotId: String) {
+        updateSlot(slotId) {
+            it.copy(speed = 1f, direction = app.altsquad.glyphgallery.model.PlaybackDirection.FORWARD, effects = app.altsquad.glyphgallery.model.EffectsConfig())
+        }
+        showToast("Параметры слота сброшены")
+    }
+
+    fun starAuthor(authorHandle: String, starred: Boolean) {
+        val owner = authorHandle.removePrefix("@").trim()
+        if (owner.isBlank()) return
+        val token = tokenStore.getToken()
+        if (token.isNullOrBlank()) {
+            showToast("Войдите через GitHub, чтобы ставить звёзды авторам")
+            return
+        }
+        viewModelScope.launch {
+            githubApi.setRepoStarred(token, owner, starred)
+                .onSuccess {
+                    _uiState.update { s ->
+                        val key = "@$owner".lowercase()
+                        val next = if (starred) s.starredAuthors + key else s.starredAuthors - key
+                        s.copy(starredAuthors = next)
+                    }
+                    showToast(if (starred) "Звезда поставлена @$owner" else "Звезда снята с @$owner")
+                    refreshGitHubLibrary()
+                }
+                .onFailure { err ->
+                    showToast("Ошибка: ${err.message ?: "не удалось обновить звезду"}")
+                }
+        }
+    }
+
+    fun openAuthor(author: String?) = _uiState.update { it.copy(selectedAuthor = author, detailDesignId = null) }
+
+    fun starsForAuthor(author: String): Int {
+        val owner = author.removePrefix("@").lowercase()
+        return _uiState.value.githubRepos.firstOrNull { it.owner.equals(owner, ignoreCase = true) }?.stars ?: 0
     }
 }

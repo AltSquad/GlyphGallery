@@ -55,7 +55,7 @@ object GlyphActionManager {
                 override fun onReceive(c: Context?, intent: Intent?) {
                     when (intent?.action) {
                         Intent.ACTION_POWER_CONNECTED -> flashTrigger(app, TriggerType.CHARGING)
-                        Intent.ACTION_BATTERY_LOW -> flashTrigger(app, TriggerType.LOW_BATTERY)
+                        Intent.ACTION_BATTERY_LOW -> flashTrigger(app, TriggerType.BATTERY)
                     }
                 }
             }

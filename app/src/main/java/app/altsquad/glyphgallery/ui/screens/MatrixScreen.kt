@@ -1,0 +1,584 @@
+package app.altsquad.glyphgallery.ui.screens
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RotateRight
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import app.altsquad.glyphgallery.hardware.GlyphMatrixBridge
+import app.altsquad.glyphgallery.model.AlertMode
+import app.altsquad.glyphgallery.model.BeatTheme
+import app.altsquad.glyphgallery.model.GlyphMatrixMask
+import app.altsquad.glyphgallery.model.PlaybackDirection
+import app.altsquad.glyphgallery.ui.theme.ExpressivePillTabs
+import app.altsquad.glyphgallery.ui.theme.ExpressiveSwitch
+import app.altsquad.glyphgallery.ui.theme.GlyphMatrixCanvas
+import app.altsquad.glyphgallery.ui.theme.SectionLabel
+import app.altsquad.glyphgallery.ui.theme.SegmentedCard
+import app.altsquad.glyphgallery.ui.theme.SegmentedSettingRow
+import app.altsquad.glyphgallery.viewmodel.GlyphUiState
+import app.altsquad.glyphgallery.viewmodel.GlyphViewModel
+import kotlinx.coroutines.delay
+
+@Composable
+fun MatrixScreen(
+    state: GlyphUiState,
+    vm: GlyphViewModel,
+    contentPadding: PaddingValues
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(
+                top = contentPadding.calculateTopPadding() + 8.dp,
+                bottom = contentPadding.calculateBottomPadding()
+            )
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+            Text(
+                text = "Матрица",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(10.dp))
+            ExpressivePillTabs(
+                titles = listOf("Фреймы", "Алерты", "Триггеры", "Ритм"),
+                selectedIndex = state.matrixSubTab,
+                onSelect = vm::selectMatrixSubTab
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+
+        when (state.matrixSubTab) {
+            0 -> FramesTab(state, vm)
+            1 -> AlertsTab(state, vm)
+            2 -> TriggersTab(state, vm)
+            else -> BeatTab(state, vm)
+        }
+    }
+}
+
+@Composable
+private fun FramesTab(state: GlyphUiState, vm: GlyphViewModel) {
+    val context = LocalContext.current
+    var selectedSlotId by remember { mutableStateOf(state.slots.firstOrNull()?.id ?: "") }
+    val slot = state.slots.firstOrNull { it.id == selectedSlotId } ?: state.slots.firstOrNull()
+    val design = state.findDesign(slot?.designId)
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                state.slots.forEach { s ->
+                    FilterChip(
+                        selected = s.id == slot?.id,
+                        onClick = { selectedSlotId = s.id },
+                        label = { Text(s.name) }
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+
+        if (slot != null) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(28.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        val previewDevice = state.settings.targetDevice
+                        val previewFrames = remember(design, previewDevice) {
+                            val src = design?.frames ?: listOf(GlyphMatrixMask.blankFrame(previewDevice))
+                            if (design == null || design.device == previewDevice) src
+                            else src.map { GlyphMatrixMask.resample(it, design.device, previewDevice) }
+                        }
+                        GlyphMatrixCanvas(
+                            device = previewDevice,
+                            frames = previewFrames,
+                            modifier = Modifier.size(190.dp),
+                            speed = slot.speed,
+                            direction = slot.direction,
+                            effects = slot.effects,
+                            ledGapFactor = state.settings.ledGapFactor,
+                            showOffLeds = state.settings.showOffLeds,
+                            showGlow = state.settings.showLedGlow,
+                            innerPadding = 10.dp
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = design?.title ?: "Пустой слот",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Сетка ${previewDevice.side}x${previewDevice.side} · ${slot.direction.label} · ${"%.2f".format(slot.speed)}x",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Button(onClick = {
+                            if (!GlyphMatrixBridge.openSystemToysManager(context)) {
+                                vm.showToast("Менеджер Nothing Glyph Toys недоступен на этом устройстве")
+                            }
+                        }) {
+                            Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Открыть Glyph Toys")
+                        }
+                    }
+                }
+            }
+
+            item { SectionLabel("Воспроизведение") }
+
+            item {
+                SegmentedCard(index = 0, count = 2) {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        Text("Скорость: ${"%.2f".format(slot.speed)}x", style = MaterialTheme.typography.bodyLarge)
+                        Slider(
+                            value = slot.speed,
+                            onValueChange = { v -> vm.updateSlot(slot.id) { it.copy(speed = v) } },
+                            valueRange = 0.5f..2.0f
+                        )
+                    }
+                }
+            }
+            item {
+                SegmentedCard(index = 1, count = 2) {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        Text("Направление", style = MaterialTheme.typography.bodyLarge)
+                        Spacer(Modifier.height(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PlaybackDirection.entries.forEach { dir ->
+                                FilterChip(
+                                    selected = slot.direction == dir,
+                                    onClick = { vm.updateSlot(slot.id) { it.copy(direction = dir) } },
+                                    label = { Text(dir.label) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item { SectionLabel("Эффекты") }
+
+            item {
+                SegmentedSettingRow(
+                    index = 0, count = 6,
+                    title = "Инверсия",
+                    trailing = {
+                        ExpressiveSwitch(
+                            checked = slot.effects.invert,
+                            onCheckedChange = { v -> vm.updateSlot(slot.id) { it.copy(effects = it.effects.copy(invert = v)) } }
+                        )
+                    }
+                )
+            }
+            item {
+                SegmentedSettingRow(
+                    index = 1, count = 6,
+                    title = "Зеркало по горизонтали",
+                    trailing = {
+                        ExpressiveSwitch(
+                            checked = slot.effects.mirrorX,
+                            onCheckedChange = { v -> vm.updateSlot(slot.id) { it.copy(effects = it.effects.copy(mirrorX = v)) } }
+                        )
+                    }
+                )
+            }
+            item {
+                SegmentedSettingRow(
+                    index = 2, count = 6,
+                    title = "Контур",
+                    subtitle = "Оставлять только границы фигур",
+                    trailing = {
+                        ExpressiveSwitch(
+                            checked = slot.effects.outline,
+                            onCheckedChange = { v -> vm.updateSlot(slot.id) { it.copy(effects = it.effects.copy(outline = v)) } }
+                        )
+                    }
+                )
+            }
+            item {
+                SegmentedSettingRow(
+                    index = 3, count = 6,
+                    title = "Дыхание",
+                    trailing = {
+                        ExpressiveSwitch(
+                            checked = slot.effects.breathe,
+                            onCheckedChange = { v -> vm.updateSlot(slot.id) { it.copy(effects = it.effects.copy(breathe = v)) } }
+                        )
+                    }
+                )
+            }
+            item {
+                SegmentedSettingRow(
+                    index = 4, count = 6,
+                    title = "Поворот: ${slot.effects.rotationSteps * 90} град.",
+                    leadingIcon = { Icon(Icons.Rounded.RotateRight, contentDescription = null) },
+                    onClick = {
+                        vm.updateSlot(slot.id) {
+                            it.copy(effects = it.effects.copy(rotationSteps = (it.effects.rotationSteps + 1) % 4))
+                        }
+                    }
+                )
+            }
+            item {
+                SegmentedCard(index = 5, count = 6) {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        Text("Яркость: ${(slot.effects.brightness * 100).toInt()}%")
+                        Slider(
+                            value = slot.effects.brightness,
+                            onValueChange = { v -> vm.updateSlot(slot.id) { it.copy(effects = it.effects.copy(brightness = v)) } },
+                            valueRange = 0.2f..1.4f
+                        )
+                        Text("Контраст: ${(slot.effects.contrast * 100).toInt()}%")
+                        Slider(
+                            value = slot.effects.contrast,
+                            onValueChange = { v -> vm.updateSlot(slot.id) { it.copy(effects = it.effects.copy(contrast = v)) } },
+                            valueRange = 0.5f..1.8f
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AlertsTab(state: GlyphUiState, vm: GlyphViewModel) {
+    var showAdd by remember { mutableStateOf(false) }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Правила уведомлений",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                FilledTonalButton(onClick = { showAdd = true }) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Добавить")
+                }
+            }
+        }
+
+        itemsIndexed(state.alertRules, key = { _, r -> r.id }) { idx, rule ->
+            val design = state.findDesign(rule.designId)
+            SegmentedSettingRow(
+                index = idx,
+                count = state.alertRules.size,
+                title = rule.name,
+                subtitle = "${rule.packageFilter} · ${rule.mode.label} · ${design?.title ?: rule.designId}",
+                trailing = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ExpressiveSwitch(
+                            checked = rule.enabled,
+                            onCheckedChange = { vm.toggleAlertRule(rule.id) }
+                        )
+                        IconButton(onClick = { vm.deleteAlertRule(rule.id) }) {
+                            Icon(Icons.Rounded.Delete, contentDescription = "Удалить")
+                        }
+                    }
+                }
+            )
+        }
+    }
+
+    if (showAdd) {
+        var name by remember { mutableStateOf("") }
+        var pkg by remember { mutableStateOf("org.telegram.messenger") }
+        var keyword by remember { mutableStateOf("") }
+        var mode by remember { mutableStateOf(AlertMode.UNTIL_UNLOCK) }
+        val designId = state.allDesigns.firstOrNull()?.id ?: "pixel-heart"
+
+        AlertDialog(
+            onDismissRequest = { showAdd = false },
+            title = { Text("Новое правило") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Название") }, singleLine = true)
+                    OutlinedTextField(value = pkg, onValueChange = { pkg = it }, label = { Text("Пакет приложения") }, singleLine = true)
+                    OutlinedTextField(value = keyword, onValueChange = { keyword = it }, label = { Text("Ключевое слово (необязательно)") }, singleLine = true)
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        AlertMode.entries.forEach { m ->
+                            FilterChip(selected = mode == m, onClick = { mode = m }, label = { Text(m.label) })
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    vm.addAlertRule(name, pkg, keyword, mode, designId)
+                    showAdd = false
+                }) { Text("Создать") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAdd = false }) { Text("Отмена") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun TriggersTab(state: GlyphUiState, vm: GlyphViewModel) {
+    var showAdd by remember { mutableStateOf(false) }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        item { SectionLabel("Встроенные триггеры (${state.triggerRules.size})") }
+        itemsIndexed(state.triggerRules, key = { _, t -> t.id }) { idx, tr ->
+            SegmentedSettingRow(
+                index = idx,
+                count = state.triggerRules.size,
+                title = tr.type.title,
+                subtitle = tr.type.subtitle,
+                trailing = {
+                    ExpressiveSwitch(
+                        checked = tr.enabled,
+                        onCheckedChange = { vm.toggleTrigger(tr.id) }
+                    )
+                }
+            )
+        }
+
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp, bottom = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SectionLabel("Свои триггеры")
+                FilledTonalButton(onClick = { showAdd = true }) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Создать")
+                }
+            }
+        }
+
+        itemsIndexed(state.customTriggers, key = { _, c -> c.id }) { idx, rule ->
+            SegmentedSettingRow(
+                index = idx,
+                count = state.customTriggers.size,
+                title = rule.name,
+                subtitle = "${rule.conditionSummary} -> ${rule.actionSummary}",
+                trailing = {
+                    ExpressiveSwitch(
+                        checked = rule.enabled,
+                        onCheckedChange = { vm.toggleCustomTrigger(rule.id) }
+                    )
+                }
+            )
+        }
+
+        item {
+            SectionLabel("Tasker / MacroDroid")
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "Контракт внешних broadcast-событий (заглушка для будущей привязки сервиса):",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text("app.altsquad.glyphgallery.RUN", style = MaterialTheme.typography.labelMedium)
+                    Text("app.altsquad.glyphgallery.SHOW", style = MaterialTheme.typography.labelMedium)
+                    Text("app.altsquad.glyphgallery.TRIGGER", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+    }
+
+    if (showAdd) {
+        var name by remember { mutableStateOf("") }
+        var cond by remember { mutableStateOf("Зарядка + ночь") }
+        var act by remember { mutableStateOf("Показать выбранный фрейм") }
+        AlertDialog(
+            onDismissRequest = { showAdd = false },
+            title = { Text("Свой триггер") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Название") }, singleLine = true)
+                    OutlinedTextField(value = cond, onValueChange = { cond = it }, label = { Text("Условие") }, singleLine = true)
+                    OutlinedTextField(value = act, onValueChange = { act = it }, label = { Text("Действие") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    vm.addCustomTrigger(name, cond, act, state.allDesigns.firstOrNull()?.id ?: "radar-pulse")
+                    showAdd = false
+                }) { Text("Сохранить") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAdd = false }) { Text("Отмена") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun BeatTab(state: GlyphUiState, vm: GlyphViewModel) {
+    var phase by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(state.beatPlaying, state.activeBeatTheme) {
+        while (state.beatPlaying) {
+            delay(50)
+            phase += 0.14f
+        }
+    }
+
+    val device = state.settings.targetDevice
+    val frame = remember(device, state.activeBeatTheme, phase) {
+        GlyphMatrixMask.renderBeatFrame(device, state.activeBeatTheme, phase)
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        item {
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    GlyphMatrixCanvas(
+                        device = device,
+                        frames = listOf(frame),
+                        modifier = Modifier.size(220.dp),
+                        isPlaying = false,
+                        fixedFrameIndex = 0,
+                        ledGapFactor = state.settings.ledGapFactor,
+                        showOffLeds = state.settings.showOffLeds,
+                        showGlow = state.settings.showLedGlow,
+                        innerPadding = 10.dp
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = state.activeBeatTheme.title,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = state.activeBeatTheme.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick = vm::toggleBeatPlaying) {
+                        Icon(
+                            if (state.beatPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = null
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (state.beatPlaying) "Пауза симуляции" else "Запустить симуляцию")
+                    }
+                }
+            }
+        }
+
+        item { SectionLabel("Темы визуализатора") }
+        itemsIndexed(BeatTheme.entries) { idx, theme ->
+            SegmentedSettingRow(
+                index = idx,
+                count = BeatTheme.entries.size,
+                title = theme.title,
+                subtitle = theme.description,
+                trailing = {
+                    if (theme == state.activeBeatTheme) {
+                        Text(
+                            text = "Активна",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                },
+                onClick = { vm.setBeatTheme(theme) }
+            )
+        }
+    }
+}

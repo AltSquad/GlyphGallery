@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Glyph Gallery</string>
+    <string name="toy_name">Glyph Gallery</string>
+    <string name="toy_summary">Открытый каталог и редактор матричных дизайнов</string>
+</resources>

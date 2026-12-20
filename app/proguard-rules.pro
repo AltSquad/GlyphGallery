@@ -1,0 +1,5 @@
+-keepattributes *Annotation*
+-keep class kotlinx.serialization.** { *; }
+-keep class app.altsquad.glyphgallery.model.** { *; }
+-keep class app.altsquad.glyphgallery.github.** { *; }
+-dontwarn com.nothing.ketchum.**

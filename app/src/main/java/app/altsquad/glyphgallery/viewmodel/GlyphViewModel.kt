@@ -55,6 +55,7 @@ data class EditorState(
     val editingDesignId: String? = null,
     val title: String = "Новый дизайн",
     val description: String = "",
+    val tagsText: String = "",
     val device: GlyphDevice = GlyphDevice.PHONE_3,
     val frames: List<GlyphFrameData> = listOf(GlyphMatrixMask.blankFrame(GlyphDevice.PHONE_3, 120)),
     val currentFrameIndex: Int = 0,
@@ -408,7 +409,7 @@ class GlyphViewModel(app: Application) : AndroidViewModel(app) {
             description = e.description,
             device = e.device,
             frames = e.frames,
-            tags = listOf("${e.device.side}x${e.device.side}"),
+            tags = (parseTags(e.tagsText) + "${e.device.side}x${e.device.side}").distinct(),
             category = "Арт",
             isLocalDraft = true
         )
@@ -474,6 +475,11 @@ class GlyphViewModel(app: Application) : AndroidViewModel(app) {
 
     fun updateSlot(slotId: String, transform: (ToySlot) -> ToySlot) {
         _uiState.update { s -> s.copy(slots = s.slots.map { if (it.id == slotId) transform(it) else it }) }
+        persist()
+    }
+
+    fun updateAlertDesign(id: String, designId: String) {
+        _uiState.update { s -> s.copy(alertRules = s.alertRules.map { if (it.id == id) it.copy(designId = designId) else it }) }
         persist()
     }
 
@@ -558,6 +564,7 @@ class GlyphViewModel(app: Application) : AndroidViewModel(app) {
                     editingDesignId = if (asRemix || !design.isLocalDraft) null else design.id,
                     title = if (asRemix) "${design.title} (ремикс)" else design.title,
                     description = design.description,
+                    tagsText = design.tags.joinToString(", ") { "#$it" },
                     device = design.device,
                     frames = design.frames.map { f -> f.copy(p = f.p.toList()) },
                     currentFrameIndex = 0
@@ -567,6 +574,18 @@ class GlyphViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun updateEditorTitle(title: String) = _uiState.update { it.copy(editor = it.editor.copy(title = title)) }
+    fun updateEditorTags(tags: String) = _uiState.update { it.copy(editor = it.editor.copy(tagsText = tags)) }
+    fun toggleEditorTag(tag: String) {
+        _uiState.update { s ->
+            val current = parseTags(s.editor.tagsText).toMutableList()
+            val clean = tag.removePrefix("#").trim()
+            if (current.any { it.equals(clean, ignoreCase = true) }) current.removeAll { it.equals(clean, ignoreCase = true) }
+            else current.add(clean)
+            s.copy(editor = s.editor.copy(tagsText = current.joinToString(", ") { "#$it" }))
+        }
+    }
+    private fun parseTags(raw: String): List<String> =
+        raw.split(",", " ", ";").map { it.trim().removePrefix("#") }.filter { it.isNotBlank() }.distinct().take(8)
     fun setEditorTool(tool: EditorTool) = _uiState.update { it.copy(editor = it.editor.copy(tool = tool)) }
     fun setEditorBrightness(value: Int) = _uiState.update { it.copy(editor = it.editor.copy(brushBrightness = value.coerceIn(10, 255))) }
     fun toggleEditorMirror() = _uiState.update { it.copy(editor = it.editor.copy(mirrorX = !it.editor.mirrorX)) }
@@ -687,7 +706,7 @@ class GlyphViewModel(app: Application) : AndroidViewModel(app) {
         _uiState.update { s ->
             val e = s.editor
             val id = e.editingDesignId ?: "draft-${UUID.randomUUID().toString().take(8)}"
-            val saved = GlyphDesign(id, e.title.ifBlank { "Без названия" }, "@local", e.description.ifBlank { "Создано в редакторе Glyph Gallery" }, e.device, e.frames, listOf("Черновик", "${e.device.side}x${e.device.side}"), "Арт", isLocalDraft = true, createdAtMs = System.currentTimeMillis())
+            val saved = GlyphDesign(id, e.title.ifBlank { "Без названия" }, "@local", e.description.ifBlank { "Создано в редакторе Glyph Gallery" }, e.device, e.frames, (parseTags(e.tagsText) + "${e.device.side}x${e.device.side}").distinct(), "Арт", isLocalDraft = true, createdAtMs = System.currentTimeMillis())
             val others = s.drafts.filterNot { it.id == id }
             s.copy(drafts = listOf(saved) + others, editor = e.copy(editingDesignId = id), toastMessage = "Сохранено в «Дизайны»")
         }

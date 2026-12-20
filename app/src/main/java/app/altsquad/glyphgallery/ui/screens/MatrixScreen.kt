@@ -362,6 +362,7 @@ private fun FramesTab(state: GlyphUiState, vm: GlyphViewModel) {
 @Composable
 private fun AlertsTab(state: GlyphUiState, vm: GlyphViewModel) {
     var showAdd by remember { mutableStateOf(false) }
+    var pickAlertId by remember { mutableStateOf<String?>(null) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -389,15 +390,35 @@ private fun AlertsTab(state: GlyphUiState, vm: GlyphViewModel) {
             }
         }
 
+        item {
+            val alertCtx = LocalContext.current
+            if (!app.altsquad.glyphgallery.hardware.GlyphNotificationService.isEnabled(alertCtx)) {
+                FilledTonalButton(
+                    onClick = {
+                        runCatching {
+                            alertCtx.startActivity(android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                ) {
+                    Text("Разрешить доступ к уведомлениям (нужно для алертов)")
+                }
+            }
+        }
         itemsIndexed(state.alertRules, key = { _, r -> r.id }) { idx, rule ->
             val design = state.findDesign(rule.designId)
+            val alertCtx = LocalContext.current
             SegmentedSettingRow(
                 index = idx,
                 count = state.alertRules.size,
                 title = rule.name,
-                subtitle = "${rule.packageFilter} · ${rule.mode.label} · ${design?.title ?: rule.designId}",
+                subtitle = "${rule.packageFilter} · ${design?.title ?: "выбрать глиф"} (нажми для смены)",
+                onClick = { pickAlertId = rule.id },
                 trailing = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = {
+                            if (design != null) app.altsquad.glyphgallery.hardware.GlyphActionManager.playDesignOnce(alertCtx, design)
+                        }) { Icon(Icons.Rounded.PlayArrow, contentDescription = "Тест") }
                         ExpressiveSwitch(
                             checked = rule.enabled,
                             onCheckedChange = { vm.toggleAlertRule(rule.id) }
@@ -411,6 +432,17 @@ private fun AlertsTab(state: GlyphUiState, vm: GlyphViewModel) {
         }
     }
 
+    if (pickAlertId != null) {
+        val targetId = pickAlertId!!
+        DesignPickerDialog(
+            designs = state.allDesigns + state.drafts,
+            onPick = { d ->
+                vm.updateAlertDesign(targetId, d.id)
+                pickAlertId = null
+            },
+            onDismiss = { pickAlertId = null }
+        )
+    }
     if (showAdd) {
         var name by remember { mutableStateOf("") }
         var pkg by remember { mutableStateOf("org.telegram.messenger") }
@@ -449,6 +481,7 @@ private fun AlertsTab(state: GlyphUiState, vm: GlyphViewModel) {
 @Composable
 private fun TriggersTab(state: GlyphUiState, vm: GlyphViewModel) {
     var showAdd by remember { mutableStateOf(false) }
+    var pickTriggerId by remember { mutableStateOf<String?>(null) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -457,16 +490,25 @@ private fun TriggersTab(state: GlyphUiState, vm: GlyphViewModel) {
     ) {
         item { SectionLabel("Встроенные триггеры (${state.triggerRules.size})") }
         itemsIndexed(state.triggerRules, key = { _, t -> t.id }) { idx, tr ->
+            val design = state.findDesign(tr.designId)
+            val trigCtx = LocalContext.current
             SegmentedSettingRow(
                 index = idx,
                 count = state.triggerRules.size,
                 title = tr.type.title,
-                subtitle = tr.type.subtitle,
+                subtitle = "${design?.title ?: "выбрать глиф"} · нажми для смены анимации",
+                onClick = { pickTriggerId = tr.id },
                 trailing = {
-                    ExpressiveSwitch(
-                        checked = tr.enabled,
-                        onCheckedChange = { vm.toggleTrigger(tr.id) }
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = {
+                            if (design != null) app.altsquad.glyphgallery.hardware.GlyphActionManager.playDesignOnce(trigCtx, design)
+                            else vm.showToast("Сначала выберите глиф для этого триггера")
+                        }) { Icon(Icons.Rounded.PlayArrow, contentDescription = "Тест") }
+                        ExpressiveSwitch(
+                            checked = tr.enabled,
+                            onCheckedChange = { vm.toggleTrigger(tr.id) }
+                        )
+                    }
                 }
             )
         }
@@ -524,6 +566,17 @@ private fun TriggersTab(state: GlyphUiState, vm: GlyphViewModel) {
         }
     }
 
+    if (pickTriggerId != null) {
+        val targetId = pickTriggerId!!
+        DesignPickerDialog(
+            designs = state.allDesigns + state.drafts,
+            onPick = { d ->
+                vm.setTriggerDesign(targetId, d.id)
+                pickTriggerId = null
+            },
+            onDismiss = { pickTriggerId = null }
+        )
+    }
     if (showAdd) {
         var name by remember { mutableStateOf("") }
         var cond by remember { mutableStateOf("Зарядка + ночь") }
@@ -554,10 +607,18 @@ private fun TriggersTab(state: GlyphUiState, vm: GlyphViewModel) {
 @Composable
 private fun BeatTab(state: GlyphUiState, vm: GlyphViewModel) {
     var phase by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(state.beatPlaying, state.activeBeatTheme) {
-        while (state.beatPlaying) {
-            delay(50)
-            phase += 0.14f
+    val beatCtx = LocalContext.current
+    LaunchedEffect(state.beatPlaying, state.activeBeatTheme, state.settings.targetDevice) {
+        if (state.beatPlaying) {
+            GlyphMatrixBridge.connectAndWait(beatCtx, state.settings.targetDevice)
+            while (state.beatPlaying) {
+                val live = GlyphMatrixMask.renderBeatFrame(state.settings.targetDevice, state.activeBeatTheme, phase)
+                GlyphMatrixBridge.pushAppFrame(state.settings.targetDevice, live)
+                delay(50)
+                phase += 0.14f
+            }
+        } else {
+            GlyphMatrixBridge.turnOff()
         }
     }
 
@@ -611,7 +672,7 @@ private fun BeatTab(state: GlyphUiState, vm: GlyphViewModel) {
                             contentDescription = null
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text(if (state.beatPlaying) "Пауза симуляции" else "Запустить симуляцию")
+                        Text(if (state.beatPlaying) "Стоп" else "Включить на матрицу")
                     }
                 }
             }
@@ -637,4 +698,51 @@ private fun BeatTab(state: GlyphUiState, vm: GlyphViewModel) {
             )
         }
     }
+}
+
+@Composable
+private fun DesignPickerDialog(
+    designs: List<app.altsquad.glyphgallery.model.GlyphDesign>,
+    onPick: (app.altsquad.glyphgallery.model.GlyphDesign) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Выберите анимацию") },
+        text = {
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                itemsIndexed(designs.distinctBy { it.id }, key = { _, d -> d.id }) { idx, d ->
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth().clickable { onPick(d) }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            GlyphMatrixCanvas(
+                                device = d.device,
+                                frames = d.frames,
+                                modifier = Modifier.size(38.dp),
+                                isPlaying = false,
+                                fixedFrameIndex = 0,
+                                innerPadding = 3.dp
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(d.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                Text(d.device.shortName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } }
+    )
 }

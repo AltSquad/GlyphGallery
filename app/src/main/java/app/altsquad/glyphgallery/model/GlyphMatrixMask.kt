@@ -342,58 +342,84 @@ object GlyphMatrixMask {
         return frames.ifEmpty { listOf(blankFrame(device)) }
     }
 
-    fun renderBeatFrame(
-        device: GlyphDevice,
-        theme: BeatTheme,
-        phase: Float
-    ): GlyphFrameData {
-        return buildFrame(device, durationMs = 50) { x, y, cx, cy, maxR ->
-            val dx = x - cx
-            val dy = y - cy
-            val dist = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
-            when (theme) {
-                BeatTheme.VINYL -> {
-                    val angle = kotlin.math.atan2(dy.toDouble(), dx.toDouble()).toFloat()
-                    val ring = abs(dist - maxR * 0.72f) < 1.3f || abs(dist - maxR * 0.45f) < 0.9f
-                    val center = dist < 1.9f
-                    val spoke = abs(sin((angle + phase * 1.4f) * 2f)) > 0.93f && dist in (maxR * 0.25f)..(maxR * 0.85f)
-                    when {
-                        center -> 255
-                        spoke -> 240
-                        ring -> 130
-                        else -> 0
-                    }
-                }
+    fun renderBeatFrame(device: GlyphDevice, theme: BeatTheme, phase: Float): GlyphFrameData {
+        val side = device.side
+        val c = (side - 1) / 2f
+        val r = side / 2f
+        val coords = coordsFor(device)
+        val p = IntArray(coords.size)
+        val beat = (sin(phase * 2.2f) * 0.5f + 0.5f)
+        for (i in coords.indices) {
+            val (x, y) = coords[i]
+            val dx = x - c
+            val dy = y - c
+            val dist = kotlin.math.hypot(dx, dy)
+            val ang = kotlin.math.atan2(dy, dx)
+            val v = when (theme) {
                 BeatTheme.EQUALIZER -> {
-                    val normX = (x.toFloat() / (device.side - 1)) * 6.28f
-                    val barH = (0.28f + 0.62f * abs(sin(phase * 1.8f + normX * 1.9f))) * (device.side - 2)
-                    val bottom = device.side - 1 - y
-                    if (bottom <= barH && (x % 2 == 0 || device == GlyphDevice.PHONE_3)) {
-                        (120 + 135 * (1f - bottom / device.side.toFloat())).roundToInt()
-                    } else 0
-                }
-                BeatTheme.WAVEFORM -> {
-                    val waveY = cy + sin(x * 0.55f + phase * 2.2f) * (maxR * 0.45f * (0.6f + 0.4f * cos(phase)))
-                    val d = abs(y - waveY)
-                    when {
-                        d < 1.0f -> 255
-                        d < 2.1f -> 115
-                        else -> 0
-                    }
+                    val colPhase = phase * 2.1f + x * 0.85f
+                    val h = (sin(colPhase) * 0.5f + 0.5f) * 0.72f + (sin(phase * 3.7f + x * 1.4f) * 0.5f + 0.5f) * 0.28f
+                    val barY = side - h * side
+                    if (y >= barY) (160 + (y - barY) / side * 95).toInt() else 0
                 }
                 BeatTheme.PULSE -> {
-                    val r1 = ((phase * 5f) % maxR)
-                    val r2 = (((phase * 5f) + maxR * 0.5f) % maxR)
-                    val d1 = abs(dist - r1)
-                    val d2 = abs(dist - r2)
+                    val r1 = (phase * 1.4f) % 1f
+                    val r2 = ((phase * 1.4f) + 0.5f) % 1f
+                    val w1 = (1f - kotlin.math.abs(dist - r1 * r) / 1.4f).coerceIn(0f, 1f)
+                    val w2 = (1f - kotlin.math.abs(dist - r2 * r) / 1.2f).coerceIn(0f, 1f)
+                    val core = if (dist < 1.1f) (180 + beat * 75).toInt() else 0
+                    maxOf((maxOf(w1, w2) * 255).toInt(), core)
+                }
+                BeatTheme.VINYL -> {
                     when {
-                        d1 < 1.3f -> (255 * (1f - r1 / maxR)).roundToInt().coerceAtLeast(80)
-                        d2 < 1.2f -> (220 * (1f - r2 / maxR)).roundToInt().coerceAtLeast(60)
-                        dist < 1.8f -> 200
+                        dist < r * 0.24f -> 255
+                        kotlin.math.abs(dist - r * 0.58f) < 0.55f || kotlin.math.abs(dist - r * 0.86f) < 0.55f -> {
+                            if (kotlin.math.abs(sin((ang - phase * 1.8f) * 2f)) > 0.65f) 245 else 95
+                        }
+                        else -> 0
+                    }
+                }
+                BeatTheme.WAVEFORM -> {
+                    val wy = c + sin(x / side.toFloat() * 6.283f + phase * 2.2f) * (r * 0.52f * (0.6f + 0.4f * beat))
+                    val d = kotlin.math.abs(y - wy)
+                    when {
+                        d < 0.7f -> 255
+                        d < 1.45f -> 125
+                        else -> 0
+                    }
+                }
+                BeatTheme.SPECTRUM_RING -> {
+                    val normAng = ((ang + Math.PI.toFloat()) / (2f * Math.PI.toFloat()))
+                    val ringLevel = (sin(normAng * 18.85f + phase * 2.8f) * 0.5f + 0.5f) * 0.65f + beat * 0.35f
+                    if (dist >= r * (0.62f - ringLevel * 0.28f) && dist <= r * 0.96f) (110 + ringLevel * 145).toInt() else 0
+                }
+                BeatTheme.HORIZON -> {
+                    val amp = (sin(phase * 2.5f + x * 0.9f) * 0.5f + 0.5f) * (r * 0.75f)
+                    val d = kotlin.math.abs(y - c)
+                    when {
+                        d <= amp * 0.45f -> 255
+                        d <= amp -> 140
+                        else -> 0
+                    }
+                }
+                BeatTheme.SPIRAL -> {
+                    val arm = sin(ang * 2f + dist * 0.9f - phase * 2.6f)
+                    if (arm > 0.42f) (120 + (arm - 0.42f) * 230).toInt() else 0
+                }
+                BeatTheme.DROPS -> {
+                    val seed = (x * 7 + 3) % side
+                    val drop = (seed + phase * 5.2f) % (side + 3f)
+                    val dy = drop - y
+                    when {
+                        dy in 0f..0.9f -> 255
+                        dy in 0.9f..2.1f -> 145
+                        dy in 2.1f..3.2f -> 65
                         else -> 0
                     }
                 }
             }
+            p[i] = v.coerceIn(0, 255)
         }
+        return GlyphFrameData(p = p.toList(), d = 48)
     }
 }

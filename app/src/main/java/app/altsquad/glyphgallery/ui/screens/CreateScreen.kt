@@ -256,6 +256,34 @@ private fun EditorTab(state: GlyphUiState, vm: GlyphViewModel) {
             }
         }
 
+        // Hashtags
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(
+                    value = editor.tagsText,
+                    onValueChange = vm::updateEditorTags,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Хештеги (через запятую или пробел)") },
+                    placeholder = { Text("#минимал, #анимация, #часы") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(18.dp)
+                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf("минимал", "анимация", "часы", "иконки", "природа", "музыка", "игры").forEach { tag ->
+                        val active = editor.tagsText.contains(tag, ignoreCase = true)
+                        FilterChip(
+                            selected = active,
+                            onClick = { vm.toggleEditorTag(tag) },
+                            label = { Text("#$tag") }
+                        )
+                    }
+                }
+            }
+        }
+
         // Brightness & Frame duration
         item {
             SegmentedCard(index = 0, count = 1) {

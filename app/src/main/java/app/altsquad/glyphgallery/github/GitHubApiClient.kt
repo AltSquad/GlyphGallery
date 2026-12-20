@@ -422,4 +422,34 @@ class GitHubApiClient {
     companion object {
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
     }
+
+    // --- Author Repo Star API (real public boost in recommendations) ---
+    suspend fun isRepoStarred(token: String, owner: String, repo: String = GitHubLibrarySpec.REPO_NAME): Boolean =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val req = apiRequest("https://api.github.com/user/starred/$owner/$repo", token).get().build()
+                http.newCall(req).execute().use { resp ->
+                    updateRateLimit(resp.headers)
+                    resp.code == 204
+                }
+            }.getOrDefault(false)
+        }
+
+    suspend fun setRepoStarred(token: String, owner: String, starred: Boolean, repo: String = GitHubLibrarySpec.REPO_NAME): Result<Boolean> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val url = "https://api.github.com/user/starred/$owner/$repo"
+                val builder = apiRequest(url, token)
+                val req = if (starred) {
+                    builder.put("".toRequestBody(null)).build()
+                } else {
+                    builder.delete().build()
+                }
+                http.newCall(req).execute().use { resp ->
+                    updateRateLimit(resp.headers)
+                    check(resp.code == 204 || resp.isSuccessful) { "HTTP ${resp.code}" }
+                    starred
+                }
+            }
+        }
 }

@@ -38,6 +38,8 @@ import androidx.compose.material.icons.rounded.FolderCopy
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -151,8 +153,8 @@ fun ExploreScreen(
             }
         }
 
-        // Stories strip
-        item {
+        // Stories strip (hidden when remote catalog is empty)
+        if (state.stories.isNotEmpty()) item {
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(vertical = 4.dp)
@@ -656,4 +658,85 @@ fun DesignDetailSheet(
 fun copyToClipboard(context: Context, label: String, text: String) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     cm.setPrimaryClip(ClipData.newPlainText(label, text))
+}
+
+@Composable
+fun AuthorProfileDialog(
+    author: String,
+    state: GlyphUiState,
+    vm: GlyphViewModel,
+    onDismiss: () -> Unit
+) {
+    val works = remember(state.allDesigns, author) {
+        state.allDesigns.filter { it.author.equals(author, ignoreCase = true) }
+    }
+    val stars = vm.starsForAuthor(author)
+    val isStarred = author.lowercase() in state.starredAuthors
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(author, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "${works.size} работ · $stars звёзд на GitHub",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        },
+        text = {
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(works, key = { it.id }) { work ->
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                onDismiss()
+                                vm.openDetail(work.id)
+                            }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            GlyphMatrixCanvas(
+                                device = work.device,
+                                frames = work.frames,
+                                modifier = Modifier.size(44.dp),
+                                isPlaying = false,
+                                fixedFrameIndex = 0,
+                                innerPadding = 4.dp
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(work.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                Text(work.device.shortName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { vm.starAuthor(author, !isStarred) }) {
+                Icon(if (isStarred) Icons.Rounded.Star else Icons.Rounded.StarBorder, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (isStarred) "Убрать звезду" else "Поставить звезду")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Закрыть") }
+        }
+    )
 }

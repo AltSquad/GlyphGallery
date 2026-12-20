@@ -130,6 +130,11 @@ private fun FramesTab(state: GlyphUiState, vm: GlyphViewModel) {
                         label = { Text(s.name) }
                     )
                 }
+                FilterChip(
+                    selected = false,
+                    onClick = vm::addSlot,
+                    label = { Text("+ Слот") }
+                )
             }
             Spacer(Modifier.height(10.dp))
         }
@@ -258,7 +263,18 @@ private fun FramesTab(state: GlyphUiState, vm: GlyphViewModel) {
                 }
             }
 
-            item { SectionLabel("Эффекты") }
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SectionLabel("Эффекты")
+                    TextButton(onClick = { vm.resetSlotParams(slot.id) }) {
+                        Text("Сбросить")
+                    }
+                }
+            }
 
             item {
                 SegmentedSettingRow(

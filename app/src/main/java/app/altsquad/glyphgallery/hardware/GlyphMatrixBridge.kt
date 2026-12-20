@@ -7,6 +7,8 @@ import android.os.Build
 import app.altsquad.glyphgallery.model.GlyphDevice
 import app.altsquad.glyphgallery.model.GlyphFrameData
 import app.altsquad.glyphgallery.model.GlyphMatrixMask
+import java.lang.reflect.Proxy
+import java.util.concurrent.CopyOnWriteArrayList
 
 data class HardwareStatus(
     val manufacturer: String,
@@ -15,44 +17,85 @@ data class HardwareStatus(
     val isNothingDevice: Boolean,
     val detectedDevice: GlyphDevice?,
     val ketchumSdkPresent: Boolean,
+    val isConnected: Boolean,
     val note: String
 )
 
 /**
- * Zero-blob hardware bridge.
- * Compiles cleanly without Nothing's proprietary AAR. If `glyph-matrix-sdk-2.0.aar`
- * is dropped into `app/libs/`, reflection binds `com.nothing.ketchum.GlyphMatrixManager`.
+ * Reflection bridge for Nothing `glyph-matrix-sdk-2.0.aar` (`com.nothing.ketchum.*`).
+ * Compiles standalone without proprietary blobs; binds real hardware automatically when
+ * the AAR is bundled (as done in GitHub Actions CI builds).
  */
 object GlyphMatrixBridge {
 
     private const val MANAGER_CLASS = "com.nothing.ketchum.GlyphMatrixManager"
+    private const val CALLBACK_CLASS = "com.nothing.ketchum.GlyphMatrixManager\$Callback"
+    private const val GLYPH_CLASS = "com.nothing.ketchum.Glyph"
+    private const val COMMON_CLASS = "com.nothing.ketchum.Common"
     private const val TOYS_PKG = "com.nothing.thirdparty"
     private const val TOYS_ACT = "com.nothing.thirdparty.matrix.toys.manager.ToysManagerActivity"
+
+    @Volatile
+    private var managerInstance: Any? = null
+
+    @Volatile
+    var isConnected: Boolean = false
+        private set
+
+    private val connectListeners = CopyOnWriteArrayList<(Boolean) -> Unit>()
+
+    fun addConnectionListener(listener: (Boolean) -> Unit) {
+        connectListeners.add(listener)
+    }
+
+    fun removeConnectionListener(listener: (Boolean) -> Unit) {
+        connectListeners.remove(listener)
+    }
+
+    private fun notifyListeners(connected: Boolean) {
+        isConnected = connected
+        connectListeners.forEach { runCatching { it(connected) } }
+    }
+
+    fun isSdkPresent(): Boolean = runCatching {
+        Class.forName(MANAGER_CLASS)
+        true
+    }.getOrDefault(false)
+
+    /** Reads `Common.getDeviceMatrixLength()` when SDK is present (13 on Phone (4a) Pro, 25 on Phone (3)). */
+    fun queryDeviceMatrixLength(): Int? = runCatching {
+        val common = Class.forName(COMMON_CLASS)
+        val method = common.getMethod("getDeviceMatrixLength")
+        (method.invoke(null) as? Int)?.takeIf { it > 0 }
+    }.getOrNull()
+
+    fun detectDevice(): GlyphDevice? {
+        val mfr = Build.MANUFACTURER.orEmpty()
+        val model = Build.MODEL.orEmpty()
+        val isNothing = mfr.equals("Nothing", ignoreCase = true)
+        val sdkLen = queryDeviceMatrixLength()
+        return when {
+            sdkLen == 13 -> GlyphDevice.PHONE_4A_PRO
+            sdkLen == 25 -> GlyphDevice.PHONE_3
+            model.equals("A069P", ignoreCase = true) -> GlyphDevice.PHONE_4A_PRO
+            isNothing && Build.VERSION.SDK_INT >= 35 -> GlyphDevice.PHONE_3
+            else -> null
+        }
+    }
 
     fun inspect(context: Context): HardwareStatus {
         val mfr = Build.MANUFACTURER.orEmpty()
         val model = Build.MODEL.orEmpty()
         val isNothing = mfr.equals("Nothing", ignoreCase = true)
-        val sdkPresent = runCatching {
-            Class.forName(MANAGER_CLASS)
-            true
-        }.getOrDefault(false)
-
-        val detected = when {
-            model.equals("A069P", ignoreCase = true) -> GlyphDevice.PHONE_4A_PRO
-            isNothing && Build.VERSION.SDK_INT >= 35 -> GlyphDevice.PHONE_3
-            else -> null
-        }
+        val sdkPresent = isSdkPresent()
+        val detected = detectDevice()
 
         val note = when {
-            !sdkPresent && !isNothing ->
-                "Работает встроенный симулятор. Для вывода на железо нужен Nothing Phone (3) / (4a) Pro и опциональный AAR в app/libs/."
-            !sdkPresent && isNothing ->
-                "Устройство Nothing обнаружено. Добавьте glyph-matrix-sdk-2.0.aar в app/libs/ для прямого вывода на матрицу."
-            sdkPresent && !isNothing ->
-                "SDK подключён, но текущее устройство не Nothing — используется симулятор."
-            else ->
-                "Готово к прямому выводу через GlyphMatrixManager."
+            !sdkPresent && !isNothing -> "Симулятор (SDK не встроен)"
+            !sdkPresent && isNothing -> "Nothing найден, но SDK не встроен в сборку"
+            sdkPresent && !isNothing -> "SDK встроен · устройство не Nothing (симулятор)"
+            isConnected -> "Подключено к ${detected?.shortName ?: "Glyph Matrix"}"
+            else -> "SDK готов · ожидание подключения"
         }
 
         return HardwareStatus(
@@ -62,11 +105,115 @@ object GlyphMatrixBridge {
             isNothingDevice = isNothing,
             detectedDevice = detected,
             ketchumSdkPresent = sdkPresent,
+            isConnected = isConnected,
             note = note
         )
     }
 
-    /** Opens Nothing OS system Glyph Toys manager when available. */
+    /** Resolves official `Glyph.DEVICE_23112` (Phone 3) or `Glyph.DEVICE_25111p` (Phone 4a Pro). */
+    private fun resolveDeviceConstant(device: GlyphDevice): String {
+        val fieldName = when (device) {
+            GlyphDevice.PHONE_3 -> "DEVICE_23112"
+            GlyphDevice.PHONE_4A_PRO -> "DEVICE_25111p"
+        }
+        return runCatching {
+            val glyphClass = Class.forName(GLYPH_CLASS)
+            glyphClass.getField(fieldName).get(null) as? String ?: device.sdkTarget
+        }.getOrDefault(device.sdkTarget)
+    }
+
+    /** Connects to Nothing system Glyph proxy service and registers target device. */
+    @Synchronized
+    fun connect(context: Context, fallbackDevice: GlyphDevice = GlyphDevice.PHONE_4A_PRO, onConnected: (() -> Unit)? = null): Boolean {
+        if (!isSdkPresent()) return false
+        val targetDevice = detectDevice() ?: fallbackDevice
+        val appContext = context.applicationContext
+
+        return runCatching {
+            val mgrClass = Class.forName(MANAGER_CLASS)
+            val cbClass = Class.forName(CALLBACK_CLASS)
+
+            val mgr = managerInstance ?: mgrClass.getMethod("getInstance", Context::class.java)
+                .invoke(null, appContext)
+                ?: return false
+            managerInstance = mgr
+
+            if (isConnected) {
+                onConnected?.invoke()
+                return true
+            }
+
+            val proxy = Proxy.newProxyInstance(
+                cbClass.classLoader,
+                arrayOf(cbClass)
+            ) { _, method, _ ->
+                when (method.name) {
+                    "onServiceConnected" -> {
+                        runCatching {
+                            val devConst = resolveDeviceConstant(targetDevice)
+                            mgrClass.getMethod("register", String::class.java).invoke(mgr, devConst)
+                        }
+                        notifyListeners(true)
+                        onConnected?.invoke()
+                    }
+                    "onServiceDisconnected" -> {
+                        notifyListeners(false)
+                    }
+                }
+                null
+            }
+
+            mgrClass.getMethod("init", cbClass).invoke(mgr, proxy)
+            true
+        }.getOrDefault(false)
+    }
+
+    @Synchronized
+    fun disconnect() {
+        val mgr = managerInstance ?: return
+        runCatching {
+            mgr.javaClass.getMethod("turnOff").invoke(mgr)
+        }
+        runCatching {
+            mgr.javaClass.getMethod("unInit").invoke(mgr)
+        }
+        notifyListeners(false)
+    }
+
+    fun turnOff(): Boolean {
+        val mgr = managerInstance ?: return false
+        return runCatching {
+            mgr.javaClass.getMethod("turnOff").invoke(mgr)
+            true
+        }.getOrDefault(false)
+    }
+
+    /** Sends frame directly from foreground app (`setAppMatrixFrame(int[])`, requires OS 20250801+). */
+    fun pushAppFrame(device: GlyphDevice, frame: GlyphFrameData): Boolean {
+        val mgr = managerInstance ?: return false
+        val arr = toHardwareArray(device, frame)
+        return runCatching {
+            mgr.javaClass.getMethod("setAppMatrixFrame", IntArray::class.java).invoke(mgr, arr)
+            true
+        }.getOrElse {
+            // Fallback for older service builds
+            runCatching {
+                mgr.javaClass.getMethod("setMatrixFrame", IntArray::class.java).invoke(mgr, arr)
+                true
+            }.getOrDefault(false)
+        }
+    }
+
+    /** Sends frame from Glyph Toy service (`setMatrixFrame(int[])`). */
+    fun pushToyFrame(device: GlyphDevice, frame: GlyphFrameData): Boolean {
+        val mgr = managerInstance ?: return false
+        val arr = toHardwareArray(device, frame)
+        return runCatching {
+            mgr.javaClass.getMethod("setMatrixFrame", IntArray::class.java).invoke(mgr, arr)
+            true
+        }.getOrDefault(false)
+    }
+
     fun openSystemToysManager(context: Context): Boolean {
         return runCatching {
             val intent = Intent().apply {
@@ -78,10 +225,6 @@ object GlyphMatrixBridge {
         }.getOrDefault(false)
     }
 
-    /**
-     * Converts compact 489/137-LED frame into flat square array (`25*25` or `13*13`)
-     * ready for `GlyphMatrixManager.setAppMatrixFrame(int[])`.
-     */
     fun toHardwareArray(device: GlyphDevice, frame: GlyphFrameData): IntArray =
         GlyphMatrixMask.toSquareGrid(device, frame)
 }

@@ -296,6 +296,7 @@ fun GlyphMatrixCanvas(
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
+            if (side <= 0 || size.width <= 0f || size.height <= 0f) return@Canvas
             val pad = innerPadding.toPx()
             val usable = (size.width.coerceAtMost(size.height) - pad * 2f).coerceAtLeast(1f)
             val step = usable / side

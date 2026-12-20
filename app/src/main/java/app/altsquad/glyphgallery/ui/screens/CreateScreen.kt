@@ -446,7 +446,7 @@ private fun DraftsTab(state: GlyphUiState, vm: GlyphViewModel) {
                 }
             }
         } else {
-            itemsIndexed(state.drafts, key = { _, d -> d.id }) { idx, draft ->
+            itemsIndexed(state.drafts, key = { idx, d -> "${d.id}_$idx" }) { idx, draft ->
                 SegmentedSettingRow(
                     index = idx,
                     count = state.drafts.size,
@@ -457,7 +457,8 @@ private fun DraftsTab(state: GlyphUiState, vm: GlyphViewModel) {
                             device = draft.device,
                             frames = draft.frames,
                             modifier = Modifier.size(44.dp),
-                            isPlaying = true,
+                            isPlaying = false,
+                            fixedFrameIndex = 0,
                             innerPadding = 4.dp
                         )
                     },

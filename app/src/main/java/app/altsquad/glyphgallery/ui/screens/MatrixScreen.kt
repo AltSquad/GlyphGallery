@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.RotateRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -108,6 +109,7 @@ private fun FramesTab(state: GlyphUiState, vm: GlyphViewModel) {
     var selectedSlotId by remember { mutableStateOf(state.slots.firstOrNull()?.id ?: "") }
     val slot = state.slots.firstOrNull { it.id == selectedSlotId } ?: state.slots.firstOrNull()
     val design = state.findDesign(slot?.designId)
+    var liveHardware by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -149,6 +151,21 @@ private fun FramesTab(state: GlyphUiState, vm: GlyphViewModel) {
                             if (design == null || design.device == previewDevice) src
                             else src.map { GlyphMatrixMask.resample(it, design.device, previewDevice) }
                         }
+                        LaunchedEffect(liveHardware, previewFrames, slot.speed, slot.direction, slot.effects) {
+                            if (!liveHardware) return@LaunchedEffect
+                            GlyphMatrixBridge.connect(context, previewDevice)
+                            var idx = 0
+                            var phase = 0f
+                            while (liveHardware) {
+                                val f = previewFrames.getOrNull(idx.coerceIn(0, (previewFrames.size - 1).coerceAtLeast(0))) ?: break
+                                val processed = GlyphMatrixMask.applyEffects(f, previewDevice, slot.effects, phase)
+                                GlyphMatrixBridge.pushAppFrame(previewDevice, processed)
+                                val waitMs = (f.d / slot.speed.coerceIn(0.25f, 3f)).toLong().coerceIn(25L, 4000L)
+                                delay(waitMs)
+                                phase += 0.314f
+                                if (previewFrames.size > 1) idx = (idx + 1) % previewFrames.size
+                            }
+                        }
                         GlyphMatrixCanvas(
                             device = previewDevice,
                             frames = previewFrames,
@@ -173,14 +190,37 @@ private fun FramesTab(state: GlyphUiState, vm: GlyphViewModel) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(Modifier.height(12.dp))
-                        Button(onClick = {
-                            if (!GlyphMatrixBridge.openSystemToysManager(context)) {
-                                vm.showToast("Менеджер Nothing Glyph Toys недоступен на этом устройстве")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    liveHardware = !liveHardware
+                                    if (!liveHardware) {
+                                        GlyphMatrixBridge.turnOff()
+                                    } else if (!GlyphMatrixBridge.isSdkPresent()) {
+                                        liveHardware = false
+                                        vm.showToast("Glyph SDK не встроен в эту сборку")
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Rounded.LightMode, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (liveHardware) "Выкл. матрицу" else "На матрицу")
                             }
-                        }) {
-                            Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Открыть Glyph Toys")
+                            FilledTonalButton(
+                                onClick = {
+                                    if (!GlyphMatrixBridge.openSystemToysManager(context)) {
+                                        vm.showToast("Откройте Настройки -> Glyph Interface -> Always-on Glyph Toy")
+                                    }
+                                }
+                            ) {
+                                Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Toys")
+                            }
                         }
                     }
                 }

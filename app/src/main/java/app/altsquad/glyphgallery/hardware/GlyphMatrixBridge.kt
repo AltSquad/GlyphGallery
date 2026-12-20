@@ -227,4 +227,25 @@ object GlyphMatrixBridge {
 
     fun toHardwareArray(device: GlyphDevice, frame: GlyphFrameData): IntArray =
         GlyphMatrixMask.toSquareGrid(device, frame)
+
+    /** Connects to GlyphMatrixManager and waits briefly for `onServiceConnected` before returning. */
+    suspend fun connectAndWait(
+        context: Context,
+        fallbackDevice: GlyphDevice = GlyphDevice.PHONE_4A_PRO,
+        timeoutMs: Long = 1500L
+    ): Boolean {
+        if (!isSdkPresent()) return false
+        if (isConnected && managerInstance != null) return true
+        val done = kotlinx.coroutines.CompletableDeferred<Boolean>()
+        val listener: (Boolean) -> Unit = { ok -> if (ok) done.complete(true) }
+        addConnectionListener(listener)
+        val started = connect(context, fallbackDevice) { done.complete(true) }
+        if (!started) {
+            removeConnectionListener(listener)
+            return false
+        }
+        val ok = kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { done.await() } ?: isConnected
+        removeConnectionListener(listener)
+        return ok
+    }
 }

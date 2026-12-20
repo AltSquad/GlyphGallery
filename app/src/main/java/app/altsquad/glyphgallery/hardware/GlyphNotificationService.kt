@@ -47,7 +47,7 @@ class GlyphNotificationService : NotificationListenerService() {
 
         scope.launch {
             val device = GlyphMatrixBridge.detectDevice() ?: GlyphDevice.PHONE_4A_PRO
-            GlyphMatrixBridge.connect(applicationContext, device)
+            if (!GlyphMatrixBridge.connectAndWait(applicationContext, device)) return@launch
             val frames = if (design.device == device) design.frames
             else design.frames.map { GlyphMatrixMask.resample(it, design.device, device) }
 

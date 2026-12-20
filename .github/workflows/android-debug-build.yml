@@ -32,7 +32,7 @@ jobs:
           gradle-version: '8.11.1'
 
       - name: Build Debug APK
-        run: gradle :app:assembleDebug --stacktrace
+        run: gradle :app:assembleDebug -PGITHUB_CLIENT_ID="${{ vars.GH_OAUTH_CLIENT_ID }}" --stacktrace
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4

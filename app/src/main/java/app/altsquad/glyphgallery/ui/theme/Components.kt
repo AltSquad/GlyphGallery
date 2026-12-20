@@ -145,14 +145,14 @@ fun ExpressivePillTabs(
                 label = "pillFg"
             )
             val radius by animateDpAsState(
-                targetValue = if (selected) 999.dp else 14.dp,
-                animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                targetValue = if (selected) 28.dp else 14.dp,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
                 label = "pillRadius"
             )
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(radius))
+                    .clip(RoundedCornerShape(radius.coerceAtLeast(0.dp)))
                     .background(bg)
                     .clickable { onSelect(idx) }
                     .padding(vertical = 10.dp, horizontal = 6.dp),

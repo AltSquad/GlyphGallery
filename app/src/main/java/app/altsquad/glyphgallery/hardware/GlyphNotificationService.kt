@@ -32,7 +32,7 @@ class GlyphNotificationService : NotificationListenerService() {
         val text = sbn.notification?.extras?.getCharSequence("android.text")?.toString().orEmpty()
         val rule = ws.alertRules.firstOrNull { r ->
             r.enabled &&
-                (r.packageName.isBlank() || r.packageName.equals(pkg, ignoreCase = true)) &&
+                (r.packageFilter.isBlank() || r.packageFilter.equals(pkg, ignoreCase = true)) &&
                 (r.keyword.isBlank() || text.contains(r.keyword, ignoreCase = true))
         } ?: return
 

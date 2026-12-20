@@ -718,7 +718,7 @@ class GlyphViewModel(app: Application) : AndroidViewModel(app) {
     fun addSlot() {
         _uiState.update { s ->
             val nextNum = s.slots.size + 1
-            val defaultDesignId = s.remoteDesigns.firstOrNull()?.id ?: s.drafts.firstOrNull()?.id ?: ""
+            val defaultDesignId = s.catalog.firstOrNull()?.id ?: s.drafts.firstOrNull()?.id ?: ""
             val newSlot = ToySlot(
                 id = "slot-$nextNum-${java.util.UUID.randomUUID().toString().take(4)}",
                 name = "Слот $nextNum",
@@ -733,7 +733,7 @@ class GlyphViewModel(app: Application) : AndroidViewModel(app) {
 
     fun resetSlotParams(slotId: String) {
         updateSlot(slotId) {
-            it.copy(speed = 1f, direction = PlaybackDirection.FORWARD, effects = EffectsConfig())
+            it.copy(speed = 1f, direction = app.altsquad.glyphgallery.model.PlaybackDirection.FORWARD, effects = app.altsquad.glyphgallery.model.EffectsConfig())
         }
         showToast("Параметры слота сброшены")
     }

@@ -92,7 +92,7 @@ object GlyphActionManager {
 
     private fun flashTrigger(context: Context, key: String) {
         val ws = runCatching { LocalGlyphStore(context).load() }.getOrNull() ?: return
-        val trig = ws.triggers.firstOrNull { it.enabled && it.id.contains(key, ignoreCase = true) } ?: return
+        val trig = ws.triggerRules.firstOrNull { it.enabled && it.id.contains(key, ignoreCase = true) } ?: return
         val remote = runCatching {
             val f = File(context.filesDir, "github_catalog_cache.json")
             if (f.exists()) json.decodeFromString<GitHubCatalogCache>(f.readText()).designs else emptyList()

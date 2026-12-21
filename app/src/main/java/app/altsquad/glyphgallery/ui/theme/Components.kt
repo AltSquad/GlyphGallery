@@ -108,14 +108,9 @@ fun ExpressiveSwitch(
     modifier: Modifier = Modifier
 ) {
     if (LocalUseNothingSwitch.current) {
-        val bg = MaterialTheme.colorScheme.background
-        val isDark = (0.299f * bg.red + 0.587f * bg.green + 0.114f * bg.blue) < 0.5f
         val trackColor by animateColorAsState(
-            targetValue = when {
-                checked -> MaterialTheme.colorScheme.primary
-                isDark -> Color(0xFF4E4E52)
-                else -> Color(0xFFC4C4C8)
-            },
+            targetValue = if (checked) MaterialTheme.colorScheme.onSurface
+            else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
             label = "nothingTrack"
         )
         val thumbOffset by animateDpAsState(
@@ -123,8 +118,7 @@ fun ExpressiveSwitch(
             animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
             label = "nothingThumbOffset"
         )
-        val thumbColor = if (checked) MaterialTheme.colorScheme.onPrimary
-        else if (isDark) Color(0xFF18181A) else Color(0xFFFFFFFF)
+        val thumbColor = MaterialTheme.colorScheme.surfaceContainerLowest
         Box(
             modifier = modifier
                 .size(width = 42.dp, height = 30.dp)

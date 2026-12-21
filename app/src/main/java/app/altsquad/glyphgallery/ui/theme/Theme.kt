@@ -12,6 +12,8 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontSynthesis
+import androidx.compose.ui.text.font.FontWeight
 import app.altsquad.glyphgallery.R
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -110,16 +112,22 @@ fun GlyphGalleryTheme(
     }
 
     val baseTypo = Typography()
-    val ndotFamily = FontFamily(Font(R.font.ndot55_caps))
+    // Bind all common heading weights to the real Regular OTF and disable fake-bold synthesis
+    val ndotFamily = FontFamily(
+        Font(R.font.ndot55_caps, weight = FontWeight.Normal),
+        Font(R.font.ndot55_caps, weight = FontWeight.Medium),
+        Font(R.font.ndot55_caps, weight = FontWeight.SemiBold),
+        Font(R.font.ndot55_caps, weight = FontWeight.Bold)
+    )
     val typography = if (useNdotFont) {
         baseTypo.copy(
-            displayLarge = baseTypo.displayLarge.copy(fontFamily = ndotFamily),
-            displayMedium = baseTypo.displayMedium.copy(fontFamily = ndotFamily),
-            displaySmall = baseTypo.displaySmall.copy(fontFamily = ndotFamily),
-            headlineLarge = baseTypo.headlineLarge.copy(fontFamily = ndotFamily),
-            headlineMedium = baseTypo.headlineMedium.copy(fontFamily = ndotFamily),
-            headlineSmall = baseTypo.headlineSmall.copy(fontFamily = ndotFamily),
-            titleLarge = baseTypo.titleLarge.copy(fontFamily = ndotFamily)
+            displayLarge = baseTypo.displayLarge.copy(fontFamily = ndotFamily, fontWeight = FontWeight.Normal, fontSynthesis = FontSynthesis.None),
+            displayMedium = baseTypo.displayMedium.copy(fontFamily = ndotFamily, fontWeight = FontWeight.Normal, fontSynthesis = FontSynthesis.None),
+            displaySmall = baseTypo.displaySmall.copy(fontFamily = ndotFamily, fontWeight = FontWeight.Normal, fontSynthesis = FontSynthesis.None),
+            headlineLarge = baseTypo.headlineLarge.copy(fontFamily = ndotFamily, fontWeight = FontWeight.Normal, fontSynthesis = FontSynthesis.None),
+            headlineMedium = baseTypo.headlineMedium.copy(fontFamily = ndotFamily, fontWeight = FontWeight.Normal, fontSynthesis = FontSynthesis.None),
+            headlineSmall = baseTypo.headlineSmall.copy(fontFamily = ndotFamily, fontWeight = FontWeight.Normal, fontSynthesis = FontSynthesis.None),
+            titleLarge = baseTypo.titleLarge.copy(fontFamily = ndotFamily, fontWeight = FontWeight.Normal, fontSynthesis = FontSynthesis.None)
         )
     } else baseTypo
 

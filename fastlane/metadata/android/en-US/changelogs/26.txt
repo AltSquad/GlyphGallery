@@ -1,0 +1,4 @@
+Initial public release v1.0.0 of Glyph Gallery.
+- Material 3 Expressive UI with Monet-tinted Glyph matrix and Nothing OS switch styling
+- Automatic Nothing device detection and pull-to-refresh
+- Built-in catalog browser, matrix editor, and AOD Glyph Toy support

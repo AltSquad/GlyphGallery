@@ -332,7 +332,24 @@ fun ProfileScreen(
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                     Text("Целевая модель", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                     Spacer(Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val detected = hw?.detectedDevice
+                        FilterChip(
+                            selected = detected != null && s.targetDevice == detected,
+                            enabled = detected != null,
+                            onClick = {
+                                if (detected != null) {
+                                    vm.updateSettings { it.copy(targetDevice = detected) }
+                                    vm.showToast("Авто: ${detected.shortName}")
+                                }
+                            },
+                            label = {
+                                Text(if (detected != null) "Авто (${detected.shortName})" else "Авто")
+                            }
+                        )
                         GlyphDevice.entries.forEach { dev ->
                             FilterChip(
                                 selected = s.targetDevice == dev,

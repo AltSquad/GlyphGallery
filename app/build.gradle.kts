@@ -23,8 +23,8 @@ android {
         applicationId = "app.altsquad.glyphgallery"
         minSdk = 33
         targetSdk = 35
-        versionCode = 11
-        versionName = "3.0.0"
+        versionCode = 12
+        versionName = "3.1.0"
 
         val ghClientId = (project.findProperty("GITHUB_CLIENT_ID") as? String) ?: ""
         buildConfigField("String", "GITHUB_CLIENT_ID", "\"$ghClientId\"")

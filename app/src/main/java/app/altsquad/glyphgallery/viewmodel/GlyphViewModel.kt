@@ -46,6 +46,7 @@ enum class MainTab(val label: String) {
 }
 
 enum class EditorTool(val label: String) {
+    TAP("Тап"),
     BRUSH("Кисть"),
     ERASER("Ластик"),
     FILL("Заливка")
@@ -59,7 +60,7 @@ data class EditorState(
     val device: GlyphDevice = GlyphDevice.PHONE_3,
     val frames: List<GlyphFrameData> = listOf(GlyphMatrixMask.blankFrame(GlyphDevice.PHONE_3, 120)),
     val currentFrameIndex: Int = 0,
-    val tool: EditorTool = EditorTool.BRUSH,
+    val tool: EditorTool = EditorTool.TAP,
     val brushBrightness: Int = 255,
     val mirrorX: Boolean = false,
     val onionSkin: Boolean = true,
@@ -619,8 +620,13 @@ class GlyphViewModel(app: Application) : AndroidViewModel(app) {
             val curFrame = e.activeFrame
             val updatedFrame = when (e.tool) {
                 EditorTool.FILL -> GlyphMatrixMask.floodFill(e.device, curFrame, x, y, e.brushBrightness)
-                EditorTool.ERASER, EditorTool.BRUSH -> {
-                    val value = if (e.tool == EditorTool.ERASER) 0 else e.brushBrightness
+                EditorTool.TAP, EditorTool.ERASER, EditorTool.BRUSH -> {
+                    val value = when (e.tool) {
+                        EditorTool.ERASER -> 0
+                        EditorTool.BRUSH -> e.brushBrightness
+                        EditorTool.TAP -> if (curFrame.p[idx] > 0) 0 else e.brushBrightness
+                        EditorTool.FILL -> e.brushBrightness
+                    }
                     val pixels = curFrame.p.toMutableList()
                     pixels[idx] = value
                     if (e.mirrorX) {

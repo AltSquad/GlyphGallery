@@ -88,13 +88,17 @@ fun ExploreScreen(
         state.allDesigns.filter { d ->
             val matchCat = state.selectedCategory == "Все" || d.category == state.selectedCategory
             val matchDev = state.deviceFilter == null || d.device == state.deviceFilter
+            val qTag = q.removePrefix("#").trim()
             val matchQ = when {
                 q.isBlank() -> true
                 q.startsWith("@") -> d.author.lowercase().contains(q)
+                q.startsWith("#") -> d.tags.any { it.lowercase().removePrefix("#").contains(qTag) }
                 state.searchScope == 2 -> d.author.lowercase().contains(q)
                 else -> d.title.lowercase().contains(q) ||
                     d.author.lowercase().contains(q) ||
-                    d.tags.any { it.lowercase().contains(q) }
+                    d.description.lowercase().contains(q) ||
+                    d.category.lowercase().contains(q) ||
+                    d.tags.any { it.lowercase().removePrefix("#").contains(qTag) }
             }
             matchCat && matchDev && matchQ
         }

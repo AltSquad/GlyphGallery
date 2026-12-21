@@ -342,13 +342,38 @@ object GlyphMatrixMask {
         return frames.ifEmpty { listOf(blankFrame(device)) }
     }
 
-    fun renderBeatFrame(device: GlyphDevice, theme: BeatTheme, phase: Float): GlyphFrameData {
+    fun renderBeatFrame(
+        device: GlyphDevice,
+        theme: BeatTheme,
+        phase: Float,
+        audioBands: FloatArray? = null,
+        audioWaveform: FloatArray? = null,
+        audioEnergy: Float = -1f
+    ): GlyphFrameData {
         val side = device.side
         val c = (side - 1) / 2f
         val r = side / 2f
         val coords = coordsFor(device)
         val p = IntArray(coords.size)
-        val beat = (sin(phase * 2.2f) * 0.5f + 0.5f)
+        val live = audioBands != null && audioBands.isNotEmpty()
+        fun bandAt(norm: Float): Float {
+            if (!live) {
+                return (sin(phase * 2.4f + norm * 5.8f) * 0.5f + 0.5f) * 0.72f +
+                    (sin(phase * 4.1f + norm * 9.2f) * 0.5f + 0.5f) * 0.28f
+            }
+            val pos = norm.coerceIn(0f, 1f) * (audioBands!!.size - 1)
+            val lo = pos.toInt()
+            val hi = (lo + 1).coerceAtMost(audioBands.lastIndex)
+            val frac = pos - lo
+            return (audioBands[lo] * (1f - frac) + audioBands[hi] * frac).coerceIn(0f, 1f)
+        }
+        val bass = if (live) ((audioBands!![0] + audioBands.getOrElse(1) { 0f } + audioBands.getOrElse(2) { 0f }) / 3f).coerceIn(0f, 1f)
+        else (sin(phase * 2.2f) * 0.5f + 0.5f)
+        val mid = if (live) bandAt(0.45f) else (sin(phase * 3.1f + 1.1f) * 0.5f + 0.5f)
+        val high = if (live) bandAt(0.85f) else (sin(phase * 4.7f + 2.3f) * 0.5f + 0.5f)
+        val energy = if (audioEnergy >= 0f) audioEnergy.coerceIn(0f, 1f)
+        else if (live) ((bass + mid + high) / 3f) else bass
+
         for (i in coords.indices) {
             val (x, y) = coords[i]
             val dx = x - c
@@ -357,77 +382,105 @@ object GlyphMatrixMask {
             val ang = kotlin.math.atan2(dy, dx)
             val v = when (theme) {
                 BeatTheme.EQUALIZER -> {
-                    val colPhase = phase * 2.1f + x * 0.85f
-                    val h = (sin(colPhase) * 0.5f + 0.5f) * 0.72f + (sin(phase * 3.7f + x * 1.4f) * 0.5f + 0.5f) * 0.28f
-                    val barY = side - h * side
-                    if (y >= barY) (160 + (y - barY) / side * 95).toInt() else 0
+                    val colNorm = x.toFloat() / (side - 1).coerceAtLeast(1)
+                    val h = (0.06f + bandAt(colNorm) * 0.94f).coerceIn(0f, 1f)
+                    val barTop = side - h * side
+                    when {
+                        y < barTop - 0.5f -> 0
+                        y < barTop + 0.9f -> 255 // bright peak cap
+                        else -> (135 + ((y - barTop) / side) * 110).toInt()
+                    }
                 }
                 BeatTheme.PULSE -> {
-                    val r1 = (phase * 1.4f) % 1f
-                    val r2 = ((phase * 1.4f) + 0.5f) % 1f
-                    val w1 = (1f - kotlin.math.abs(dist - r1 * r) / 1.4f).coerceIn(0f, 1f)
-                    val w2 = (1f - kotlin.math.abs(dist - r2 * r) / 1.2f).coerceIn(0f, 1f)
-                    val core = if (dist < 1.1f) (180 + beat * 75).toInt() else 0
-                    maxOf((maxOf(w1, w2) * 255).toInt(), core)
+                    val ringR = (0.18f + bass * 0.80f) * r
+                    val outerR = (0.30f + mid * 0.68f) * r
+                    val coreR = (0.10f + bass * 0.30f) * r
+                    val wMain = (1f - kotlin.math.abs(dist - ringR) / 1.15f).coerceIn(0f, 1f)
+                    val wOuter = (1f - kotlin.math.abs(dist - outerR) / 0.95f).coerceIn(0f, 1f)
+                    val core = if (dist <= coreR) 255 else 0
+                    maxOf(core, (wMain * 245).toInt(), (wOuter * 145).toInt())
                 }
                 BeatTheme.VINYL -> {
+                    val normAng = ((ang + Math.PI.toFloat()) / (2f * Math.PI.toFloat()))
+                    val radialAmp = bandAt(normAng)
+                    val hub = dist < r * (0.18f + bass * 0.14f)
+                    val groove = kotlin.math.abs(dist - r * (0.50f + radialAmp * 0.38f)) < 0.85f
+                    val strobe = kotlin.math.abs(dist - r * 0.82f) < 0.6f &&
+                        kotlin.math.abs(sin((ang - phase * (1.2f + energy * 2.2f)) * 2f)) > (0.72f - high * 0.25f)
                     when {
-                        dist < r * 0.24f -> 255
-                        kotlin.math.abs(dist - r * 0.58f) < 0.55f || kotlin.math.abs(dist - r * 0.86f) < 0.55f -> {
-                            if (kotlin.math.abs(sin((ang - phase * 1.8f) * 2f)) > 0.65f) 245 else 95
-                        }
+                        hub -> 255
+                        groove -> (150 + radialAmp * 105).toInt()
+                        strobe -> 220
                         else -> 0
                     }
                 }
                 BeatTheme.WAVEFORM -> {
-                    val wy = c + sin(x / side.toFloat() * 6.283f + phase * 2.2f) * (r * 0.52f * (0.6f + 0.4f * beat))
+                    val hasWave = audioWaveform != null && audioWaveform.isNotEmpty()
+                    val sample = if (hasWave) {
+                        val wi = (x.toFloat() / (side - 1).coerceAtLeast(1) * (audioWaveform!!.size - 1)).toInt()
+                        audioWaveform[wi].coerceIn(-1f, 1f)
+                    } else {
+                        sin(x / side.toFloat() * 6.283f + phase * 2.6f) * (0.35f + 0.55f * mid)
+                    }
+                    val wy = c + sample * (r * 0.88f)
                     val d = kotlin.math.abs(y - wy)
                     when {
-                        d < 0.7f -> 255
-                        d < 1.45f -> 125
+                        d < 0.72f -> 255
+                        d < 1.55f -> 125
                         else -> 0
                     }
                 }
                 BeatTheme.SPECTRUM_RING -> {
                     val normAng = ((ang + Math.PI.toFloat()) / (2f * Math.PI.toFloat()))
-                    val ringLevel = (sin(normAng * 18.85f + phase * 2.8f) * 0.5f + 0.5f) * 0.65f + beat * 0.35f
-                    if (dist >= r * (0.62f - ringLevel * 0.28f) && dist <= r * 0.96f) (110 + ringLevel * 145).toInt() else 0
+                    // Mirror spectrum left-right symmetrically around circle
+                    val sym = kotlin.math.abs(normAng * 2f - 1f)
+                    val bVal = bandAt(sym)
+                    val innerR = r * (0.86f - bVal * 0.58f)
+                    if (dist >= innerR && dist <= r * 0.98f) (130 + bVal * 125).toInt()
+                    else if (dist < r * 0.16f && bass > 0.25f) (150 + bass * 105).toInt()
+                    else 0
                 }
                 BeatTheme.HORIZON -> {
-                    val amp = (sin(phase * 2.5f + x * 0.9f) * 0.5f + 0.5f) * (r * 0.75f)
+                    val colNorm = kotlin.math.abs((x - c) / c.coerceAtLeast(1f))
+                    val bVal = bandAt(colNorm)
+                    val amp = (0.5f + bVal * (r * 0.92f))
                     val d = kotlin.math.abs(y - c)
                     when {
                         d <= amp * 0.45f -> 255
-                        d <= amp -> 140
+                        d <= amp -> 145
                         else -> 0
                     }
                 }
                 BeatTheme.SPIRAL -> {
-                    val arm = sin(ang * 2f + dist * 0.9f - phase * 2.6f)
-                    if (arm > 0.42f) (120 + (arm - 0.42f) * 230).toInt() else 0
+                    val twist = 0.55f + mid * 1.15f
+                    val arm = sin(ang * 2f + dist * twist - phase * (1.8f + bass * 2.8f))
+                    val thresh = (0.58f - energy * 0.36f).coerceIn(0.15f, 0.70f)
+                    if (arm > thresh) (125 + ((arm - thresh) / (1f - thresh)) * 130).toInt() else 0
                 }
                 BeatTheme.DROPS -> {
-                    val seed = (x * 7 + 3) % side
-                    val drop = (seed + phase * 5.2f) % (side + 3f)
-                    val dy = drop - y
+                    val colNorm = x.toFloat() / (side - 1).coerceAtLeast(1)
+                    val bVal = bandAt(colNorm)
+                    val head = (side - 1) - (bVal * (side - 1))
+                    val tail = (y - head)
                     when {
-                        dy in 0f..0.9f -> 255
-                        dy in 0.9f..2.1f -> 145
-                        dy in 2.1f..3.2f -> 65
+                        y >= head && tail < 1.1f -> 255
+                        y >= head && tail < 3.6f && bVal > 0.12f -> (185 - tail * 35).toInt()
+                        y == side - 1 && bVal > 0.04f -> 95
                         else -> 0
                     }
                 }
             }
             p[i] = v.coerceIn(0, 255)
         }
-        return GlyphFrameData(p = p.toList(), d = 48)
+        return GlyphFrameData(p = p.toList(), d = 40)
     }
 
     fun renderLevelFrame(
         device: GlyphDevice,
         level: Float,
         style: LevelBarStyle = LevelBarStyle.BOTTOM_UP,
-        maxBrightness: Int = 255
+        maxBrightness: Int = 255,
+        phase: Float = 0f
     ): GlyphFrameData {
         val clamped = level.coerceIn(0f, 1f)
         val bright = maxBrightness.coerceIn(40, 255)
@@ -442,28 +495,93 @@ object GlyphMatrixMask {
             val dx = x - c
             val dy = y - c
             val dist = kotlin.math.hypot(dx, dy)
-            val on = when (style) {
-                LevelBarStyle.BOTTOM_UP -> y >= side - clamped * side
-                LevelBarStyle.RING -> {
-                    if (dist < r * 0.62f || dist > r * 1.0f) false
-                    else {
-                        // Top-clockwise angle 0..1
-                        val a = ((kotlin.math.atan2(dx, -dy) + 2.0 * Math.PI) % (2.0 * Math.PI)) / (2.0 * Math.PI)
-                        a <= clamped
+            val valOut: Int = when (style) {
+                LevelBarStyle.BOTTOM_UP -> {
+                    val top = side - clamped * side
+                    when {
+                        y >= top + 0.6f -> bright
+                        y >= top - 0.3f -> bright
+                        else -> dim
                     }
                 }
-                LevelBarStyle.RADIAL -> dist <= clamped * r
+                LevelBarStyle.RING -> {
+                    if (dist < r * 0.60f || dist > r * 1.0f) {
+                        if (dist < r * 0.56f) 0 else dim
+                    } else {
+                        val a = ((kotlin.math.atan2(dx, -dy) + 2.0 * Math.PI) % (2.0 * Math.PI)) / (2.0 * Math.PI)
+                        if (a <= clamped) bright else dim
+                    }
+                }
+                LevelBarStyle.RADIAL -> {
+                    val lim = clamped * r
+                    when {
+                        dist <= lim - 0.5f -> (bright * 0.85f).toInt()
+                        dist <= lim + 0.4f -> bright
+                        else -> dim
+                    }
+                }
                 LevelBarStyle.MIRROR -> {
                     val half = side / 2f
-                    kotlin.math.abs(y - c) <= clamped * half
+                    if (kotlin.math.abs(y - c) <= clamped * half) bright else dim
                 }
                 LevelBarStyle.DOTS -> {
                     val row = (side - 1) - y
-                    row < (clamped * side).toInt() && (x % 2 == 0 || y % 2 == 0)
+                    if (row < (clamped * side).toInt() && (x % 2 == 0 || y % 2 == 0)) bright else dim
+                }
+                LevelBarStyle.BATTERY -> {
+                    // Horizontal battery outline centered vertically
+                    val bx0 = (side * 0.14f).toInt()
+                    val bx1 = (side * 0.80f).toInt()
+                    val by0 = (side * 0.28f).toInt()
+                    val by1 = (side * 0.72f).toInt()
+                    val capX = bx1 + 1
+                    val capY0 = (side * 0.40f).toInt()
+                    val capY1 = (side * 0.60f).toInt()
+                    val isBorder = ((x == bx0 || x == bx1) && y in by0..by1) ||
+                        ((y == by0 || y == by1) && x in bx0..bx1)
+                    val isCap = x == capX && y in capY0..capY1
+                    val isInside = x in (bx0 + 1) until bx1 && y in (by0 + 1) until by1
+                    val fillW = (bx1 - bx0 - 1).coerceAtLeast(1)
+                    val fillEnd = bx0 + 1 + (clamped * fillW).toInt()
+                    when {
+                        isBorder || isCap -> (bright * 0.72f).toInt()
+                        isInside && x < fillEnd -> {
+                            val pulse = if (clamped < 0.20f) (0.55f + 0.45f * sin(phase * 6f)) else 1f
+                            (bright * pulse).toInt()
+                        }
+                        else -> 0
+                    }
+                }
+                LevelBarStyle.WAVE -> {
+                    val waveOff = sin(x / side.toFloat() * 6.283f + phase * 4.5f) * (side * 0.08f)
+                    val top = side - clamped * side + waveOff
+                    when {
+                        kotlin.math.abs(y - top) < 0.85f -> bright
+                        y > top -> (bright * 0.78f).toInt()
+                        else -> dim
+                    }
+                }
+                LevelBarStyle.ARC_GAUGE -> {
+                    if (dist < r * 0.56f || dist > r * 1.0f) {
+                        0
+                    } else {
+                        // 270-degree bottom-open gauge (-135 deg to +135 deg from top)
+                        val deg = Math.toDegrees(kotlin.math.atan2(dx.toDouble(), (-dy).toDouble())) // -180..180, 0 at top
+                        if (kotlin.math.abs(deg) > 135.0) {
+                            0
+                        } else {
+                            val norm = ((deg + 135.0) / 270.0).toFloat()
+                            when {
+                                norm <= clamped - 0.04f -> (bright * 0.82f).toInt()
+                                kotlin.math.abs(norm - clamped) <= 0.05f -> bright
+                                else -> dim
+                            }
+                        }
+                    }
                 }
             }
-            p[i] = if (on) bright else if (style == LevelBarStyle.RING && dist < r * 0.62f) 0 else dim
+            p[i] = valOut.coerceIn(0, 255)
         }
-        return GlyphFrameData(p = p.toList(), d = 120)
+        return GlyphFrameData(p = p.toList(), d = 60)
     }
 }

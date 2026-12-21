@@ -169,20 +169,43 @@ class GitHubApiClient {
     suspend fun fetchDesignsFromRepo(
         repo: GitHubRepoSummary,
         token: String?,
-        existingEtags: Map<String, String>
+        existingEtags: Map<String, String>,
+        previousDesigns: List<GlyphDesign> = emptyList(),
+        forceRefresh: Boolean = false
     ): Pair<List<GlyphDesign>, Map<String, String>> = withContext(Dispatchers.IO) {
         val nextEtags = existingEtags.toMutableMap()
-        val manifestUrl = "https://raw.githubusercontent.com/${repo.owner}/${repo.name}/${repo.defaultBranch}/${GitHubLibrarySpec.MANIFEST_FILE}"
-        val manifestRaw = fetchRawText(manifestUrl, token, existingEtags[manifestUrl], nextEtags) ?: return@withContext emptyList<GlyphDesign>() to nextEtags
+        val cb = if (forceRefresh) "?t=${System.currentTimeMillis()}" else ""
+        val manifestUrl = "https://raw.githubusercontent.com/${repo.owner}/${repo.name}/${repo.defaultBranch}/${GitHubLibrarySpec.MANIFEST_FILE}$cb"
+        val manifestRaw = fetchRawText(
+            url = manifestUrl,
+            token = token,
+            etag = if (forceRefresh) null else existingEtags[manifestUrl],
+            outEtags = nextEtags
+        )
+        if (manifestRaw == null) {
+            // Keep previously cached designs for this author on 304/transient failure instead of wiping them
+            val kept = previousDesigns.filter { it.author.equals("@${repo.owner}", ignoreCase = true) }
+            return@withContext kept to nextEtags
+        }
         val manifest = runCatching { json.decodeFromString<LibraryManifest>(manifestRaw) }.getOrNull()
-            ?: return@withContext emptyList<GlyphDesign>() to nextEtags
+            ?: return@withContext previousDesigns.filter { it.author.equals("@${repo.owner}", ignoreCase = true) } to nextEtags
 
+        val prevById = previousDesigns.associateBy { it.id }
         val designs = ArrayList<GlyphDesign>()
         manifest.items.take(GitHubLibrarySpec.MAX_FILES_PER_REPO).forEach { entry ->
             if (!GitHubLibrarySpec.isSafeGlyphPath(entry.path)) return@forEach
-            val glyphUrl = "https://raw.githubusercontent.com/${repo.owner}/${repo.name}/${repo.defaultBranch}/${entry.path}"
-            val raw = fetchRawText(glyphUrl, token, existingEtags[glyphUrl], nextEtags) ?: return@forEach
-            validateOpenGlyph(raw, repo.owner, entry, repo.stars)?.let { designs.add(it) }
+            val glyphUrl = "https://raw.githubusercontent.com/${repo.owner}/${repo.name}/${repo.defaultBranch}/${entry.path}$cb"
+            val raw = fetchRawText(
+                url = glyphUrl,
+                token = token,
+                etag = if (forceRefresh) null else existingEtags[glyphUrl],
+                outEtags = nextEtags
+            )
+            if (raw != null) {
+                validateOpenGlyph(raw, repo.owner, entry, repo.stars)?.let { designs.add(it) }
+            } else {
+                prevById["gh:${repo.owner}:${entry.id}"]?.let { designs.add(it) }
+            }
         }
         designs to nextEtags
     }

@@ -34,15 +34,39 @@ object GlyphActionManager {
     private var lastVol = -1
 
     @Volatile
-    var volumeBarConfig: LevelBarConfig = LevelBarConfig(LevelBarStyle.BOTTOM_UP, 255, 1400)
+    var volumeBarConfig: LevelBarConfig = LevelBarConfig(LevelBarStyle.BOTTOM_UP, 255, 1600)
 
     @Volatile
-    var chargingBarConfig: LevelBarConfig = LevelBarConfig(LevelBarStyle.RING, 255, 2200)
+    var chargingBarConfig: LevelBarConfig = LevelBarConfig(LevelBarStyle.BATTERY, 255, 2600)
 
     @Volatile
-    var timerBarConfig: LevelBarConfig = LevelBarConfig(LevelBarStyle.RING, 255, 10000)
+    var timerBarConfig: LevelBarConfig = LevelBarConfig(LevelBarStyle.ARC_GAUGE, 255, 10000)
+
+    fun loadConfigs(context: Context) {
+        runCatching {
+            val ws = LocalGlyphStore(context).load()
+            volumeBarConfig = ws.volumeBarConfig
+            chargingBarConfig = ws.chargingBarConfig
+            timerBarConfig = ws.timerBarConfig
+        }
+    }
+
+    fun saveConfigs(context: Context) {
+        runCatching {
+            val store = LocalGlyphStore(context)
+            val ws = store.load()
+            store.save(
+                ws.copy(
+                    volumeBarConfig = volumeBarConfig,
+                    chargingBarConfig = chargingBarConfig,
+                    timerBarConfig = timerBarConfig
+                )
+            )
+        }
+    }
 
     fun start(context: Context) {
+        loadConfigs(context)
         if (registered) return
         registered = true
         val app = context.applicationContext
@@ -61,8 +85,10 @@ object GlyphActionManager {
                 override fun onReceive(c: Context?, intent: Intent?) {
                     when (intent?.action) {
                         Intent.ACTION_POWER_CONNECTED -> {
-                            val pct = readBatteryPercent(app)
-                            showLevelBar(app, pct, chargingBarConfig)
+                            if (isTriggerEnabled(app, TriggerType.CHARGING)) {
+                                val pct = readBatteryPercent(app)
+                                showLevelBar(app, pct, chargingBarConfig)
+                            }
                         }
                         Intent.ACTION_USER_PRESENT -> flashTriggerPublic(app, TriggerType.UNLOCK)
                         Intent.ACTION_SCREEN_OFF -> flashTriggerPublic(app, TriggerType.LOCK)
@@ -86,7 +112,9 @@ object GlyphActionManager {
                     val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
                     if (cur != lastVol) {
                         lastVol = cur
-                        showLevelBar(app, cur.toFloat() / max.toFloat(), volumeBarConfig)
+                        if (isTriggerEnabled(app, TriggerType.VOLUME)) {
+                            showLevelBar(app, cur.toFloat() / max.toFloat(), volumeBarConfig)
+                        }
                     }
                 }
             }
@@ -97,6 +125,18 @@ object GlyphActionManager {
     fun readBatteryPercent(context: Context): Float {
         val bm = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
         return (bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0, 100)) / 100f
+    }
+
+    fun showCurrentVolumeBar(context: Context) {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val cur = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        showLevelBar(context, cur.toFloat() / max.toFloat(), volumeBarConfig)
+    }
+
+    fun isTriggerEnabled(context: Context, type: TriggerType): Boolean {
+        val ws = runCatching { LocalGlyphStore(context).load() }.getOrNull() ?: return false
+        return ws.triggerRules.any { it.enabled && it.type == type }
     }
 
     fun flashTriggerPublic(context: Context, type: TriggerType) {
@@ -126,9 +166,27 @@ object GlyphActionManager {
         scope.launch {
             val device = GlyphMatrixBridge.detectDevice() ?: GlyphDevice.PHONE_4A_PRO
             if (!GlyphMatrixBridge.connectAndWait(context, device)) return@launch
-            val frame = GlyphMatrixMask.renderLevelFrame(device, level, config.style, config.maxBrightness)
-            GlyphMatrixBridge.pushAppFrame(device, frame)
-            delay(config.durationMs.toLong().coerceIn(400L, 5000L))
+            val target = level.coerceIn(0f, 1f)
+            val totalMs = config.durationMs.toLong().coerceIn(600L, 5000L)
+            val startMs = System.currentTimeMillis()
+            val rampMs = 360L
+            while (true) {
+                val elapsed = System.currentTimeMillis() - startMs
+                if (elapsed >= totalMs) break
+                val t = (elapsed.toFloat() / rampMs).coerceIn(0f, 1f)
+                // cubic ease-out fill animation
+                val eased = 1f - (1f - t) * (1f - t) * (1f - t)
+                val phase = elapsed / 1000f
+                val frame = GlyphMatrixMask.renderLevelFrame(
+                    device = device,
+                    level = target * eased,
+                    style = config.style,
+                    maxBrightness = config.maxBrightness,
+                    phase = phase
+                )
+                GlyphMatrixBridge.pushAppFrame(device, frame)
+                delay(50L)
+            }
             GlyphMatrixBridge.turnOff()
         }
     }
@@ -140,15 +198,27 @@ object GlyphActionManager {
             val totalMs = (seconds.coerceIn(3, 60) * 1000L)
             val start = System.currentTimeMillis()
             while (true) {
-                val left = (totalMs - (System.currentTimeMillis() - start)).coerceAtLeast(0L)
+                val elapsed = System.currentTimeMillis() - start
+                val left = (totalMs - elapsed).coerceAtLeast(0L)
                 val progress = left.toFloat() / totalMs.toFloat()
-                val frame = GlyphMatrixMask.renderLevelFrame(device, progress, config.style, config.maxBrightness)
+                val frame = GlyphMatrixMask.renderLevelFrame(
+                    device = device,
+                    level = progress,
+                    style = config.style,
+                    maxBrightness = config.maxBrightness,
+                    phase = elapsed / 1000f
+                )
                 GlyphMatrixBridge.pushAppFrame(device, frame)
                 if (left <= 0L) break
-                delay(120L)
+                delay(65L)
             }
-            delay(400L)
-            GlyphMatrixBridge.turnOff()
+            // Brief 2-blink finish cue
+            repeat(2) {
+                GlyphMatrixBridge.pushAppFrame(device, GlyphMatrixMask.renderLevelFrame(device, 1f, config.style, config.maxBrightness, 0f))
+                delay(180L)
+                GlyphMatrixBridge.turnOff()
+                delay(140L)
+            }
         }
     }
 

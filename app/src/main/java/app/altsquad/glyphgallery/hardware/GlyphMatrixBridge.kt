@@ -215,14 +215,38 @@ object GlyphMatrixBridge {
     }
 
     fun openSystemToysManager(context: Context): Boolean {
-        return runCatching {
-            val intent = Intent().apply {
-                component = ComponentName(TOYS_PKG, TOYS_ACT)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
-            true
-        }.getOrDefault(false)
+        val candidates = listOf(
+            Intent().apply { component = ComponentName(TOYS_PKG, TOYS_ACT) },
+            Intent().apply { component = ComponentName("com.nothing.thirdparty", "com.nothing.thirdparty.matrix.toys.ToysManagerActivity") },
+            Intent().apply { component = ComponentName("com.nothing.settings", "com.nothing.settings.glyph.GlyphToyManagerActivity") },
+            Intent().apply { component = ComponentName("com.android.settings", "com.nothing.settings.glyphs.GlyphToysActivity") },
+            Intent().apply { component = ComponentName("com.android.settings", "com.android.settings.Settings\$GlyphSettingsActivity") },
+            Intent("com.nothing.glyph.TOY_MANAGER"),
+            Intent("com.nothing.settings.GLYPH_INTERFACE"),
+            Intent("android.settings.GLYPH_SETTINGS")
+        )
+        for (base in candidates) {
+            val ok = runCatching {
+                val intent = base.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+                if (intent.resolveActivity(context.packageManager) != null) {
+                    context.startActivity(intent)
+                    true
+                } else {
+                    false
+                }
+            }.getOrDefault(false)
+            if (ok) return true
+        }
+        // Final fallback: direct launch attempt ignoring resolveActivity (for Nothing OS 5 package visibility)
+        for (base in candidates.take(4)) {
+            val ok = runCatching {
+                base.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(base)
+                true
+            }.getOrDefault(false)
+            if (ok) return true
+        }
+        return false
     }
 
     fun toHardwareArray(device: GlyphDevice, frame: GlyphFrameData): IntArray =

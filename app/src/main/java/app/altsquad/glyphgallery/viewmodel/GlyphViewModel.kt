@@ -379,9 +379,19 @@ class GlyphViewModel(app: Application) : AndroidViewModel(app) {
             _uiState.update { it.copy(isPublishing = true) }
             githubApi.publishDesign(token, user.login, design)
                 .onSuccess {
+                    val slug = GitHubLibrarySpec.toSafeSlug(design.title, design.id)
+                    val publishedDesign = design.copy(
+                        id = "gh:${user.login}:$slug",
+                        author = "@${user.login}",
+                        isLocalDraft = false,
+                        tags = (design.tags + listOf("GitHub")).distinct().take(6),
+                        createdAtMs = System.currentTimeMillis()
+                    )
+                    val updatedCatalog = repository.upsertPublished(publishedDesign, user.login)
                     _uiState.update {
                         it.copy(
                             isPublishing = false,
+                            catalog = updatedCatalog,
                             githubRateLimit = githubApi.lastRateLimit,
                             toastMessage = "Опубликовано в ${user.login}/${GitHubLibrarySpec.REPO_NAME}"
                         )

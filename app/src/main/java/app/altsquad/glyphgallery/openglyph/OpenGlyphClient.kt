@@ -42,6 +42,7 @@ object OpenGlyphConstants {
 
     // System Glyph Toys manager intents
     const val ACTION_TOYS_MANAGER_OS5 = "com.nothing.glyph.TOYS_MANAGER"
+    const val ACT_AOD_TOY_SELECT = "com.nothing.thirdparty.matrix.toys.manager.AodToySelectActivity"
     const val ACT_TOYS_PREVIEW_OS5 = "com.nothing.thirdparty.matrix.toys.preview.ToysPreviewActivity"
     const val ACT_TOYS_MANAGER_LEGACY = "com.nothing.thirdparty.matrix.toys.manager.ToysManagerActivity"
 

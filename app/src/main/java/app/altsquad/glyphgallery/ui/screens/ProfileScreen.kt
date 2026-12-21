@@ -348,7 +348,6 @@ fun ProfileScreen(
             SegmentedSettingRow(
                 index = 1, count = 3,
                 title = "Только дизайны для моего телефона",
-                subtitle = "Скрывать другую сетку в «Обзоре»",
                 trailing = {
                     ExpressiveSwitch(
                         checked = s.filterOnlyMyDevice,
@@ -361,7 +360,6 @@ fun ProfileScreen(
             SegmentedSettingRow(
                 index = 2, count = 3,
                 title = "Режим сна (${s.bedtimeRange})",
-                subtitle = "Снижать активность AOD ночью для экономии батареи",
                 trailing = {
                     ExpressiveSwitch(
                         checked = s.bedtimeEnabled,
@@ -542,7 +540,7 @@ fun ProfileScreen(
         }
         item {
             SegmentedSettingRow(
-                index = 1, count = 4,
+                index = 1, count = 6,
                 title = "Динамические цвета Monet",
                 trailing = {
                     ExpressiveSwitch(
@@ -554,7 +552,7 @@ fun ProfileScreen(
         }
         item {
             SegmentedSettingRow(
-                index = 2, count = 5,
+                index = 2, count = 6,
                 title = "Чистый чёрный AMOLED",
                 trailing = {
                     ExpressiveSwitch(
@@ -568,7 +566,6 @@ fun ProfileScreen(
             SegmentedSettingRow(
                 index = 3, count = 6,
                 title = "Шрифт заголовков NDot",
-                subtitle = "Точечный шрифт Nothing для заголовков",
                 trailing = {
                     ExpressiveSwitch(
                         checked = s.useNdotFont,
@@ -581,7 +578,6 @@ fun ProfileScreen(
             SegmentedSettingRow(
                 index = 4, count = 6,
                 title = "Тумблеры Nothing OS",
-                subtitle = "Контрастный стиль без иконок внутри",
                 trailing = {
                     ExpressiveSwitch(
                         checked = s.useNothingSwitches,
@@ -591,7 +587,7 @@ fun ProfileScreen(
             )
         }
         item {
-            SegmentedCard(index = 3, count = 4) {
+            SegmentedCard(index = 5, count = 6) {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                     Text("Зазор между LED: ${(s.ledGapFactor * 100).toInt()}%")
                     Slider(
@@ -618,17 +614,8 @@ fun ProfileScreen(
         item { SectionLabel("Устройство") }
         item {
             SegmentedSettingRow(
-                index = 0, count = 2,
-                title = if (hw?.ketchumSdkPresent == true) "OpenGlyphClient активен" else "Режим симулятора",
-                subtitle = hw?.note ?: "Устройство не определено",
-                leadingIcon = { Icon(Icons.Rounded.DeveloperBoard, contentDescription = null) }
-            )
-        }
-        item {
-            SegmentedSettingRow(
-                index = 1, count = 2,
+                index = 0, count = 1,
                 title = "Системный менеджер Glyph Toys",
-                subtitle = "com.nothing.thirdparty (только Nothing OS)",
                 trailing = { Icon(Icons.Rounded.OpenInNew, contentDescription = null) },
                 onClick = {
                     if (!GlyphMatrixBridge.openSystemToysManager(context)) {

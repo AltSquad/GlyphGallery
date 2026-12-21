@@ -141,14 +141,38 @@ object GlyphMatrixBridge {
         GlyphMatrixMask.toSquareGrid(device, frame)
 
     fun openSystemToysManager(context: Context): Boolean {
-        val candidates = listOf(
-            Intent(OpenGlyphConstants.ACTION_TOYS_MANAGER_OS5).apply { setPackage(OpenGlyphConstants.SERVICE_PACKAGE) },
-            Intent().apply { component = ComponentName(OpenGlyphConstants.SERVICE_PACKAGE, OpenGlyphConstants.ACT_TOYS_PREVIEW_OS5) },
-            Intent(OpenGlyphConstants.ACTION_TOYS_MANAGER_OS5),
-            Intent().apply { component = ComponentName(OpenGlyphConstants.SERVICE_PACKAGE, OpenGlyphConstants.ACT_TOYS_MANAGER_LEGACY) },
-            Intent("com.nothing.glyph.TOY_MANAGER"),
-            Intent("com.nothing.settings.GLYPH_INTERFACE")
-        )
+        val aodIntent = Intent().apply {
+            component = ComponentName(OpenGlyphConstants.SERVICE_PACKAGE, OpenGlyphConstants.ACT_AOD_TOY_SELECT)
+        }
+        val previewIntent = Intent().apply {
+            component = ComponentName(OpenGlyphConstants.SERVICE_PACKAGE, OpenGlyphConstants.ACT_TOYS_PREVIEW_OS5)
+        }
+        val managerOs5Intent = Intent(OpenGlyphConstants.ACTION_TOYS_MANAGER_OS5).apply {
+            setPackage(OpenGlyphConstants.SERVICE_PACKAGE)
+        }
+        val legacyIntent = Intent().apply {
+            component = ComponentName(OpenGlyphConstants.SERVICE_PACKAGE, OpenGlyphConstants.ACT_TOYS_MANAGER_LEGACY)
+        }
+        val isAodOnlyDevice = detectDevice() == GlyphDevice.PHONE_4A_PRO
+        val candidates = if (isAodOnlyDevice) {
+            listOf(
+                aodIntent,
+                Intent("com.nothing.settings.GLYPH_INTERFACE"),
+                managerOs5Intent,
+                previewIntent,
+                legacyIntent
+            )
+        } else {
+            listOf(
+                managerOs5Intent,
+                previewIntent,
+                aodIntent,
+                Intent(OpenGlyphConstants.ACTION_TOYS_MANAGER_OS5),
+                legacyIntent,
+                Intent("com.nothing.glyph.TOY_MANAGER"),
+                Intent("com.nothing.settings.GLYPH_INTERFACE")
+            )
+        }
         for (base in candidates) {
             val ok = runCatching {
                 val intent = base.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }

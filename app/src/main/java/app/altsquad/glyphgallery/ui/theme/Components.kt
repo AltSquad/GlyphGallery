@@ -109,25 +109,21 @@ fun ExpressiveSwitch(
 ) {
     if (LocalUseNothingSwitch.current) {
         val trackColor by animateColorAsState(
-            targetValue = if (checked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceVariant,
+            targetValue = if (checked) MaterialTheme.colorScheme.onSurface
+            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
             label = "nothingTrack"
         )
-        val borderColor by animateColorAsState(
-            targetValue = if (checked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
-            label = "nothingBorder"
-        )
         val thumbOffset by animateDpAsState(
-            targetValue = if (checked) 23.dp else 3.dp,
+            targetValue = if (checked) 19.dp else 3.dp,
             animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
             label = "nothingThumbOffset"
         )
         val thumbColor = MaterialTheme.colorScheme.surfaceContainerLowest
         Box(
             modifier = modifier
-                .size(width = 52.dp, height = 32.dp)
+                .size(width = 44.dp, height = 28.dp)
                 .clip(CircleShape)
                 .background(trackColor)
-                .border(1.dp, borderColor, CircleShape)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
@@ -137,7 +133,7 @@ fun ExpressiveSwitch(
             Box(
                 modifier = Modifier
                     .offset(x = thumbOffset)
-                    .size(26.dp)
+                    .size(22.dp)
                     .clip(CircleShape)
                     .background(thumbColor)
             )

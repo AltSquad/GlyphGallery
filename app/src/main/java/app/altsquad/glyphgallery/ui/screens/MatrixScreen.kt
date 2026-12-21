@@ -196,11 +196,6 @@ private fun FramesTab(state: GlyphUiState, vm: GlyphViewModel) {
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
                         )
-                        Text(
-                            text = "Сетка ${previewDevice.side}x${previewDevice.side} · ${slot.direction.label} · ${"%.2f".format(slot.speed)}x",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                         Spacer(Modifier.height(12.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -778,22 +773,6 @@ private fun BeatTab(state: GlyphUiState, vm: GlyphViewModel) {
                     modifier = Modifier.padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = if (isLive) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.surfaceContainerHighest
-                    ) {
-                        Text(
-                            text = if (state.beatPlaying) captureMode.label
-                            else if (hasAudioPerm) "Готово к LIVE FFT"
-                            else "Нужно разрешение RECORD_AUDIO",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (isLive) MaterialTheme.colorScheme.onPrimaryContainer
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                        )
-                    }
-                    Spacer(Modifier.height(10.dp))
                     GlyphMatrixCanvas(
                         device = device,
                         frames = listOf(frame),
@@ -810,11 +789,6 @@ private fun BeatTab(state: GlyphUiState, vm: GlyphViewModel) {
                         text = state.activeBeatTheme.title,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = state.activeBeatTheme.description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -842,7 +816,6 @@ private fun BeatTab(state: GlyphUiState, vm: GlyphViewModel) {
                 index = idx,
                 count = BeatTheme.entries.size,
                 title = theme.title,
-                subtitle = theme.description,
                 trailing = {
                     if (theme == state.activeBeatTheme) {
                         Text(

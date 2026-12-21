@@ -9,6 +9,8 @@ import app.altsquad.glyphgallery.model.GlyphDevice
 import app.altsquad.glyphgallery.model.GlyphFrameData
 import app.altsquad.glyphgallery.model.GlyphMeta
 import app.altsquad.glyphgallery.model.GlyphPack
+import app.altsquad.glyphgallery.model.LevelBarConfig
+import app.altsquad.glyphgallery.model.LevelBarStyle
 import app.altsquad.glyphgallery.model.OpenGlyphJson
 import app.altsquad.glyphgallery.model.ToySlot
 import app.altsquad.glyphgallery.model.TriggerRule
@@ -29,7 +31,10 @@ data class PersistedWorkspace(
     val slots: List<ToySlot> = emptyList(),
     val alertRules: List<AlertRule> = emptyList(),
     val triggerRules: List<TriggerRule> = emptyList(),
-    val customTriggers: List<CustomTriggerRule> = emptyList()
+    val customTriggers: List<CustomTriggerRule> = emptyList(),
+    val volumeBarConfig: LevelBarConfig = LevelBarConfig(LevelBarStyle.BOTTOM_UP, 255, 1600),
+    val chargingBarConfig: LevelBarConfig = LevelBarConfig(LevelBarStyle.BATTERY, 255, 2600),
+    val timerBarConfig: LevelBarConfig = LevelBarConfig(LevelBarStyle.ARC_GAUGE, 255, 10000)
 )
 
 class LocalGlyphStore(context: Context) {

@@ -47,6 +47,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -482,6 +489,7 @@ private fun AlertsTab(state: GlyphUiState, vm: GlyphViewModel) {
 private fun TriggersTab(state: GlyphUiState, vm: GlyphViewModel) {
     var showAdd by remember { mutableStateOf(false) }
     var pickTriggerId by remember { mutableStateOf<String?>(null) }
+    val clipboard = LocalContext.current.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -501,7 +509,11 @@ private fun TriggersTab(state: GlyphUiState, vm: GlyphViewModel) {
                     modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("Яркость индикаторов: ${maxBright.toInt()}/255", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        text = "Яркость индикаторов: ${maxBright.toInt()}/255",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     Slider(
                         value = maxBright,
                         onValueChange = {
@@ -514,15 +526,19 @@ private fun TriggersTab(state: GlyphUiState, vm: GlyphViewModel) {
                             app.altsquad.glyphgallery.hardware.GlyphActionManager.timerBarConfig =
                                 app.altsquad.glyphgallery.hardware.GlyphActionManager.timerBarConfig.copy(maxBrightness = b)
                         },
+                        onValueChangeFinished = {
+                            app.altsquad.glyphgallery.hardware.GlyphActionManager.saveConfigs(ctx)
+                        },
                         valueRange = 40f..255f
                     )
-                    Text("Громкость", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    Text("Громкость (нажми для теста)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                     Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         app.altsquad.glyphgallery.model.LevelBarStyle.entries.forEach { st ->
                             FilterChip(selected = volStyle == st, onClick = {
                                 volStyle = st
-                                val cfg = app.altsquad.glyphgallery.model.LevelBarConfig(st, maxBright.toInt(), 1400)
+                                val cfg = app.altsquad.glyphgallery.model.LevelBarConfig(st, maxBright.toInt(), 1600)
                                 app.altsquad.glyphgallery.hardware.GlyphActionManager.volumeBarConfig = cfg
+                                app.altsquad.glyphgallery.hardware.GlyphActionManager.saveConfigs(ctx)
                                 app.altsquad.glyphgallery.hardware.GlyphActionManager.showLevelBar(ctx, 0.72f, cfg)
                             }, label = { Text(st.label) })
                         }
@@ -532,8 +548,9 @@ private fun TriggersTab(state: GlyphUiState, vm: GlyphViewModel) {
                         app.altsquad.glyphgallery.model.LevelBarStyle.entries.forEach { st ->
                             FilterChip(selected = chgStyle == st, onClick = {
                                 chgStyle = st
-                                val cfg = app.altsquad.glyphgallery.model.LevelBarConfig(st, maxBright.toInt(), 2200)
+                                val cfg = app.altsquad.glyphgallery.model.LevelBarConfig(st, maxBright.toInt(), 2600)
                                 app.altsquad.glyphgallery.hardware.GlyphActionManager.chargingBarConfig = cfg
+                                app.altsquad.glyphgallery.hardware.GlyphActionManager.saveConfigs(ctx)
                                 app.altsquad.glyphgallery.hardware.GlyphActionManager.showLevelBar(
                                     ctx,
                                     app.altsquad.glyphgallery.hardware.GlyphActionManager.readBatteryPercent(ctx),
@@ -549,6 +566,7 @@ private fun TriggersTab(state: GlyphUiState, vm: GlyphViewModel) {
                                 tmrStyle = st
                                 val cfg = app.altsquad.glyphgallery.model.LevelBarConfig(st, maxBright.toInt(), 10000)
                                 app.altsquad.glyphgallery.hardware.GlyphActionManager.timerBarConfig = cfg
+                                app.altsquad.glyphgallery.hardware.GlyphActionManager.saveConfigs(ctx)
                                 app.altsquad.glyphgallery.hardware.GlyphActionManager.runTimerPreview(ctx, 10, cfg)
                             }, label = { Text(st.label) })
                         }
@@ -614,21 +632,25 @@ private fun TriggersTab(state: GlyphUiState, vm: GlyphViewModel) {
         }
 
         item {
-            SectionLabel("Tasker / MacroDroid")
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = "Контракт внешних broadcast-событий (заглушка для будущей привязки сервиса):",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+            SectionLabel("Tasker / MacroDroid (активно)")
+            val actions = listOf(
+                "app.altsquad.glyphgallery.RUN" to "extra: design (название или id), loops (1..3)",
+                "app.altsquad.glyphgallery.SHOW" to "extra: text (бегущая строка) или level (0..1), style",
+                "app.altsquad.glyphgallery.TRIGGER" to "extra: type (TORCH, CHARGING, VOLUME, UNLOCK, LOCK)",
+                "app.altsquad.glyphgallery.OFF" to "выключить матрицу немедленно"
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                actions.forEachIndexed { i, (action, hint) ->
+                    SegmentedSettingRow(
+                        index = i,
+                        count = actions.size,
+                        title = action,
+                        subtitle = "$hint · нажми чтобы скопировать",
+                        onClick = {
+                            clipboard.setPrimaryClip(ClipData.newPlainText("GlyphAction", action))
+                            vm.showToast("Скопировано: $action")
+                        }
                     )
-                    Text("app.altsquad.glyphgallery.RUN", style = MaterialTheme.typography.labelMedium)
-                    Text("app.altsquad.glyphgallery.SHOW", style = MaterialTheme.typography.labelMedium)
-                    Text("app.altsquad.glyphgallery.TRIGGER", style = MaterialTheme.typography.labelMedium)
                 }
             }
         }
@@ -676,33 +698,68 @@ private fun TriggersTab(state: GlyphUiState, vm: GlyphViewModel) {
 private fun BeatTab(state: GlyphUiState, vm: GlyphViewModel) {
     var phase by remember { mutableFloatStateOf(0f) }
     val beatCtx = LocalContext.current
-    LaunchedEffect(state.beatPlaying, state.activeBeatTheme, state.settings.targetDevice) {
+    var hasAudioPerm by remember {
+        mutableStateOf(app.altsquad.glyphgallery.hardware.GlyphAudioReactor.hasAudioPermission(beatCtx))
+    }
+    val permLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasAudioPerm = granted
+        if (granted) {
+            vm.showToast("Доступ к аудио выдан")
+            if (state.beatPlaying) {
+                app.altsquad.glyphgallery.hardware.GlyphAudioReactor.start(beatCtx)
+            }
+        } else {
+            vm.showToast("Без RECORD_AUDIO работает только демо-анимация")
+        }
+    }
+
+    val captureMode by app.altsquad.glyphgallery.hardware.GlyphAudioReactor.mode.collectAsState()
+    val liveBands by app.altsquad.glyphgallery.hardware.GlyphAudioReactor.bands.collectAsState()
+    val liveWave by app.altsquad.glyphgallery.hardware.GlyphAudioReactor.waveform.collectAsState()
+    val liveEnergy by app.altsquad.glyphgallery.hardware.GlyphAudioReactor.energy.collectAsState()
+
+    LaunchedEffect(state.beatPlaying, state.activeBeatTheme, state.settings.targetDevice, hasAudioPerm) {
         if (state.beatPlaying) {
             GlyphMatrixBridge.connectAndWait(beatCtx, state.settings.targetDevice)
-            val audioOk = app.altsquad.glyphgallery.hardware.GlyphAudioReactor.start()
+            app.altsquad.glyphgallery.hardware.GlyphAudioReactor.start(beatCtx)
             try {
                 while (state.beatPlaying) {
-                    val energy = if (audioOk) app.altsquad.glyphgallery.hardware.GlyphAudioReactor.energy.value else 0.5f
-                    val live = GlyphMatrixMask.renderBeatFrame(state.settings.targetDevice, state.activeBeatTheme, phase)
-                    val scaled = if (audioOk) {
-                        val mult = (0.15f + energy * 1.4f).coerceIn(0f, 1.4f)
-                        live.copy(p = live.p.map { (it * mult).toInt().coerceIn(0, 255) })
-                    } else live
-                    GlyphMatrixBridge.pushAppFrame(state.settings.targetDevice, scaled)
-                    delay(48)
-                    phase += if (audioOk) (0.04f + energy * 0.24f) else 0.14f
+                    val reactor = app.altsquad.glyphgallery.hardware.GlyphAudioReactor
+                    val live = reactor.isRunning
+                    val frame = GlyphMatrixMask.renderBeatFrame(
+                        device = state.settings.targetDevice,
+                        theme = state.activeBeatTheme,
+                        phase = phase,
+                        audioBands = if (live) reactor.bands.value else null,
+                        audioWaveform = if (live) reactor.waveform.value else null,
+                        audioEnergy = if (live) reactor.energy.value else -1f
+                    )
+                    GlyphMatrixBridge.pushAppFrame(state.settings.targetDevice, frame)
+                    delay(40)
+                    phase += if (live) (0.04f + reactor.energy.value * 0.16f) else 0.14f
                 }
             } finally {
                 app.altsquad.glyphgallery.hardware.GlyphAudioReactor.stop()
             }
         } else {
+            app.altsquad.glyphgallery.hardware.GlyphAudioReactor.stop()
             GlyphMatrixBridge.turnOff()
         }
     }
 
     val device = state.settings.targetDevice
-    val frame = remember(device, state.activeBeatTheme, phase) {
-        GlyphMatrixMask.renderBeatFrame(device, state.activeBeatTheme, phase)
+    val isLive = state.beatPlaying && captureMode == app.altsquad.glyphgallery.hardware.AudioCaptureMode.LIVE_FFT
+    val frame = remember(device, state.activeBeatTheme, phase, isLive, liveBands, liveWave, liveEnergy) {
+        GlyphMatrixMask.renderBeatFrame(
+            device = device,
+            theme = state.activeBeatTheme,
+            phase = phase,
+            audioBands = if (isLive) liveBands else null,
+            audioWaveform = if (isLive) liveWave else null,
+            audioEnergy = if (isLive) liveEnergy else -1f
+        )
     }
 
     LazyColumn(
@@ -721,6 +778,22 @@ private fun BeatTab(state: GlyphUiState, vm: GlyphViewModel) {
                     modifier = Modifier.padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = if (isLive) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceContainerHighest
+                    ) {
+                        Text(
+                            text = if (state.beatPlaying) captureMode.label
+                            else if (hasAudioPerm) "Готово к LIVE FFT"
+                            else "Нужно разрешение RECORD_AUDIO",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (isLive) MaterialTheme.colorScheme.onPrimaryContainer
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
                     GlyphMatrixCanvas(
                         device = device,
                         frames = listOf(frame),
@@ -744,19 +817,26 @@ private fun BeatTab(state: GlyphUiState, vm: GlyphViewModel) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(12.dp))
-                    Button(onClick = vm::toggleBeatPlaying) {
-                        Icon(
-                            if (state.beatPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = null
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (state.beatPlaying) "Стоп" else "Включить на матрицу")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = vm::toggleBeatPlaying) {
+                            Icon(
+                                if (state.beatPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = null
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (state.beatPlaying) "Стоп" else "Включить на матрицу")
+                        }
+                        if (!hasAudioPerm) {
+                            FilledTonalButton(onClick = { permLauncher.launch(Manifest.permission.RECORD_AUDIO) }) {
+                                Text("Дать доступ")
+                            }
+                        }
                     }
                 }
             }
         }
 
-        item { SectionLabel("Темы визуализатора") }
+        item { SectionLabel("Темы визуализатора (форма от спектра FFT)") }
         itemsIndexed(BeatTheme.entries) { idx, theme ->
             SegmentedSettingRow(
                 index = idx,

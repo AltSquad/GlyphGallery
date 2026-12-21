@@ -12,11 +12,6 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
 
-/**
- * Pure decentralized GitHub catalog repository.
- * No hardcoded sample glyphs are injected into Explore/Recommendations — everything comes
- * from public `glyph-gallery-library` repositories (including `AltSquad/glyph-gallery-library`).
- */
 class GitHubGlyphRepository(
     context: Context,
     val api: GitHubApiClient
@@ -46,6 +41,15 @@ class GitHubGlyphRepository(
         }
     }
 
+    fun upsertPublished(design: GlyphDesign, owner: String): List<GlyphDesign> {
+        val prev = loadCache()
+        val starsByAuthor = prev.repos.associate { "@${it.owner}".lowercase() to it.stars }
+        val merged = (listOf(design) + prev.designs.filterNot { it.id == design.id })
+            .sortedByDescending { starsByAuthor[it.author.lowercase()] ?: 0 }
+        saveCache(prev.copy(designs = merged, lastSyncMs = System.currentTimeMillis()))
+        return merged
+    }
+
     override suspend fun loadCatalog(): List<GlyphDesign> {
         val cache = loadCache()
         val starsByAuthor = cache.repos.associate { "@${it.owner}".lowercase() to it.stars }
@@ -55,38 +59,42 @@ class GitHubGlyphRepository(
     override suspend fun loadPacks(): List<GlyphPack> = emptyList()
     override suspend fun loadStories(): List<GlyphStory> = emptyList()
 
-    suspend fun syncFromGitHub(token: String?): Result<List<GlyphDesign>> {
+    suspend fun syncFromGitHub(token: String?, forceRefresh: Boolean = true): Result<List<GlyphDesign>> {
         val prev = loadCache()
-        return when (val res = api.searchLibraryRepos(token, prev.searchEtag)) {
-            is SearchResult.NotModified -> {
-                val starsByAuthor = prev.repos.associate { "@${it.owner}".lowercase() to it.stars }
-                Result.success(prev.designs.sortedByDescending { starsByAuthor[it.author.lowercase()] ?: 0 })
-            }
+        val searchRes = api.searchLibraryRepos(token, if (forceRefresh) null else prev.searchEtag)
+        val reposToFetch = when (searchRes) {
+            is SearchResult.Ok -> searchRes.value
+            is SearchResult.NotModified -> prev.repos
             is SearchResult.Err -> {
-                Result.failure(IllegalStateException(res.message))
-            }
-            is SearchResult.Ok -> {
-                val collected = ArrayList<GlyphDesign>()
-                var fileEtags = prev.fileEtags
-                for (repo in res.value) {
-                    val (repoDesigns, nextEtags) = api.fetchDesignsFromRepo(repo, token, fileEtags)
-                    fileEtags = nextEtags
-                    collected.addAll(repoDesigns)
-                }
-                val mergedRemote = (collected + prev.designs).distinctBy { it.id }.take(500)
-                val starsByAuthor = res.value.associate { "@${it.owner}".lowercase() to it.stars }
-                val sorted = mergedRemote.sortedByDescending { starsByAuthor[it.author.lowercase()] ?: 0 }
-                saveCache(
-                    GitHubCatalogCache(
-                        searchEtag = res.etag,
-                        fileEtags = fileEtags,
-                        repos = res.value,
-                        designs = sorted,
-                        lastSyncMs = System.currentTimeMillis()
-                    )
-                )
-                Result.success(sorted)
+                if (prev.repos.isEmpty()) return Result.failure(IllegalStateException(searchRes.message))
+                prev.repos
             }
         }
+        val collected = ArrayList<GlyphDesign>()
+        var fileEtags = if (forceRefresh) emptyMap() else prev.fileEtags
+        for (repo in reposToFetch) {
+            val (repoDesigns, nextEtags) = api.fetchDesignsFromRepo(
+                repo = repo,
+                token = token,
+                existingEtags = fileEtags,
+                previousDesigns = prev.designs,
+                forceRefresh = forceRefresh
+            )
+            fileEtags = nextEtags
+            collected.addAll(repoDesigns)
+        }
+        val mergedRemote = (collected + prev.designs).distinctBy { it.id }.take(500)
+        val starsByAuthor = reposToFetch.associate { "@${it.owner}".lowercase() to it.stars }
+        val sorted = mergedRemote.sortedByDescending { starsByAuthor[it.author.lowercase()] ?: 0 }
+        saveCache(
+            GitHubCatalogCache(
+                searchEtag = if (searchRes is SearchResult.Ok) searchRes.etag else prev.searchEtag,
+                fileEtags = fileEtags,
+                repos = reposToFetch,
+                designs = sorted,
+                lastSyncMs = System.currentTimeMillis()
+            )
+        )
+        return Result.success(sorted)
     }
 }

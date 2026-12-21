@@ -1,5 +1,18 @@
 package app.altsquad.glyphgallery.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.DisposableEffect
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.altsquad.glyphgallery.hardware.GlyphNotificationService
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +56,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -355,6 +369,157 @@ fun ProfileScreen(
                     )
                 }
             )
+        }
+
+        item {
+            SectionLabel("Разрешения и доступ")
+            val lifecycleOwner = LocalLifecycleOwner.current
+            var permRefreshTick by remember { mutableIntStateOf(0) }
+            DisposableEffect(lifecycleOwner) {
+                val obs = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) permRefreshTick++
+                }
+                lifecycleOwner.lifecycle.addObserver(obs)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+            }
+
+            val audioGranted = remember(permRefreshTick) {
+                ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            }
+            val notifGranted = remember(permRefreshTick) {
+                if (Build.VERSION.SDK_INT >= 33) {
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                } else true
+            }
+            val listenerEnabled = remember(permRefreshTick) {
+                GlyphNotificationService.isEnabled(context)
+            }
+            val batteryIgnored = remember(permRefreshTick) {
+                val pm = context.getSystemService(android.content.Context.POWER_SERVICE) as PowerManager
+                pm.isIgnoringBatteryOptimizations(context.packageName)
+            }
+
+            val audioLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                permRefreshTick++
+                vm.showToast(if (granted) "Доступ к аудио для FFT выдан" else "Разрешение отклонено")
+            }
+            val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                permRefreshTick++
+                vm.showToast(if (granted) "Уведомления разрешены" else "Разрешение отклонено")
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                val totalRows = 6
+                SegmentedSettingRow(
+                    index = 0,
+                    count = totalRows,
+                    title = "Доступ к аудио (LIVE FFT)",
+                    subtitle = if (audioGranted) "Разрешено · ритм реагирует на спектр" else "Нужно для реальной реакции на музыку",
+                    trailing = {
+                        Text(
+                            text = if (audioGranted) "Вкл" else "Выдать",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (audioGranted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                        )
+                    },
+                    onClick = {
+                        if (!audioGranted) audioLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        else vm.showToast("Доступ к аудио уже выдан")
+                    }
+                )
+                SegmentedSettingRow(
+                    index = 1,
+                    count = totalRows,
+                    title = "Доступ к уведомлениям (Алерты)",
+                    subtitle = if (listenerEnabled) "Включено · Notification Listener активен" else "Нажми, чтобы открыть системный список",
+                    trailing = {
+                        Text(
+                            text = if (listenerEnabled) "Вкл" else "Открыть",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (listenerEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                        )
+                    },
+                    onClick = {
+                        runCatching {
+                            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                        }.onFailure {
+                            vm.showToast("Не удалось открыть настройки уведомлений")
+                        }
+                    }
+                )
+                SegmentedSettingRow(
+                    index = 2,
+                    count = totalRows,
+                    title = "Показ уведомлений службы",
+                    subtitle = if (notifGranted) "Разрешено" else "Нужно для стабильного фона (Android 13+)",
+                    trailing = {
+                        Text(
+                            text = if (notifGranted) "Вкл" else "Выдать",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (notifGranted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    onClick = {
+                        if (Build.VERSION.SDK_INT >= 33 && !notifGranted) {
+                            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            vm.showToast("Разрешение уже активно")
+                        }
+                    }
+                )
+                SegmentedSettingRow(
+                    index = 3,
+                    count = totalRows,
+                    title = "Фон без ограничений батареи",
+                    subtitle = if (batteryIgnored) "Разрешено · система не убьёт триггеры" else "Рекомендуется, чтобы триггеры не засыпали",
+                    trailing = {
+                        Text(
+                            text = if (batteryIgnored) "Вкл" else "Открыть",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (batteryIgnored) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(
+                                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                    Uri.parse("package:${context.packageName}")
+                                )
+                            )
+                        }.onFailure {
+                            runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                        }
+                    }
+                )
+                SegmentedSettingRow(
+                    index = 4,
+                    count = totalRows,
+                    title = "Менеджер Glyph Toys",
+                    subtitle = "Открыть системный выбор Always-on Glyph Toy",
+                    onClick = {
+                        if (!GlyphMatrixBridge.openSystemToysManager(context)) {
+                            vm.showToast("Откройте Настройки -> Glyph Interface -> Glyph Toy")
+                        }
+                    }
+                )
+                SegmentedSettingRow(
+                    index = 5,
+                    count = totalRows,
+                    title = "Настройки приложения",
+                    subtitle = "Все системные разрешения и память",
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(
+                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.parse("package:${context.packageName}")
+                                )
+                            )
+                        }
+                    }
+                )
+            }
         }
 
         item { SectionLabel("Оформление (MD3 Expressive)") }

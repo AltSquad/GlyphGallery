@@ -231,7 +231,10 @@ enum class LevelBarStyle(val label: String) {
     RING("Кольцо"),
     RADIAL("Из центра"),
     MIRROR("Симметрия"),
-    DOTS("Точки")
+    DOTS("Точки"),
+    BATTERY("Батарея"),
+    WAVE("Волна"),
+    ARC_GAUGE("Дуга")
 }
 
 @Serializable

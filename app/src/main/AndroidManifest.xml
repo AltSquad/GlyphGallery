@@ -8,6 +8,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="com.nothing.ketchum.permission.ENABLE" />
 
     <application
@@ -149,5 +150,17 @@
             <meta-data android:name="com.nothing.glyph.toy.aod_support" android:value="1" />
             <meta-data android:name="com.nothing.glyph.toy.longpress" android:value="1" />
         </service>
+    
+        <!-- Exported automation receiver for Tasker, MacroDroid and ADB -->
+        <receiver
+            android:name=".hardware.GlyphAutomationReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="app.altsquad.glyphgallery.RUN" />
+                <action android:name="app.altsquad.glyphgallery.SHOW" />
+                <action android:name="app.altsquad.glyphgallery.TRIGGER" />
+                <action android:name="app.altsquad.glyphgallery.OFF" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

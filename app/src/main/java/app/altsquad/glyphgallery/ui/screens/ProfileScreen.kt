@@ -144,7 +144,7 @@ fun ProfileScreen(
         }
 
         // --- GitHub Decentralized Library ---
-        item { SectionLabel("GitHub-библиотека (${GitHubLibrarySpec.REPO_NAME})") }
+        item { SectionLabel("GitHub") }
 
         if (!gh.isSignedIn) {
             item {
@@ -413,7 +413,7 @@ fun ProfileScreen(
                 SegmentedSettingRow(
                     index = 0,
                     count = totalRows,
-                    title = "Доступ к аудио (LIVE FFT)",
+                    title = "Аудио для ритма",
                     subtitle = if (audioGranted) "Разрешено · ритм реагирует на спектр" else "Нужно для реальной реакции на музыку",
                     trailing = {
                         Text(
@@ -430,8 +430,8 @@ fun ProfileScreen(
                 SegmentedSettingRow(
                     index = 1,
                     count = totalRows,
-                    title = "Доступ к уведомлениям (Алерты)",
-                    subtitle = if (listenerEnabled) "Включено · Notification Listener активен" else "Нажми, чтобы открыть системный список",
+                    title = "Доступ к уведомлениям",
+                    subtitle = if (listenerEnabled) "Активен" else "Открыть настройки",
                     trailing = {
                         Text(
                             text = if (listenerEnabled) "Вкл" else "Открыть",
@@ -522,7 +522,7 @@ fun ProfileScreen(
             }
         }
 
-        item { SectionLabel("Оформление (MD3 Expressive)") }
+        item { SectionLabel("Оформление") }
         item {
             SegmentedCard(index = 0, count = 4) {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -589,7 +589,7 @@ fun ProfileScreen(
             }
         }
 
-        item { SectionLabel("Железо Nothing") }
+        item { SectionLabel("Устройство") }
         item {
             SegmentedSettingRow(
                 index = 0, count = 2,

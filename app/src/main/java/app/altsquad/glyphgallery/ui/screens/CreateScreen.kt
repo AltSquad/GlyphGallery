@@ -220,6 +220,11 @@ private fun EditorTab(state: GlyphUiState, vm: GlyphViewModel) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 FilterChip(
+                    selected = editor.tool == EditorTool.TAP,
+                    onClick = { vm.setEditorTool(EditorTool.TAP) },
+                    label = { Text("Тап") }
+                )
+                FilterChip(
                     selected = editor.tool == EditorTool.BRUSH,
                     onClick = { vm.setEditorTool(EditorTool.BRUSH) },
                     leadingIcon = { Icon(Icons.Rounded.Brush, null, modifier = Modifier.size(16.dp)) },

@@ -503,7 +503,7 @@ private fun TriggersTab(state: GlyphUiState, vm: GlyphViewModel) {
             var tmrStyle by remember { mutableStateOf(app.altsquad.glyphgallery.hardware.GlyphActionManager.timerBarConfig.style) }
             var maxBright by remember { mutableFloatStateOf(app.altsquad.glyphgallery.hardware.GlyphActionManager.volumeBarConfig.maxBrightness.toFloat()) }
 
-            SectionLabel("Индикаторы (кастом стиля)")
+            SectionLabel("Индикаторы")
             SegmentedCard(index = 0, count = 1) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -531,7 +531,7 @@ private fun TriggersTab(state: GlyphUiState, vm: GlyphViewModel) {
                         },
                         valueRange = 40f..255f
                     )
-                    Text("Громкость (нажми для теста)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    Text("Громкость", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                     Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         app.altsquad.glyphgallery.model.LevelBarStyle.entries.forEach { st ->
                             FilterChip(selected = volStyle == st, onClick = {
@@ -543,7 +543,7 @@ private fun TriggersTab(state: GlyphUiState, vm: GlyphViewModel) {
                             }, label = { Text(st.label) })
                         }
                     }
-                    Text("Зарядка (текущий %)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    Text("Зарядка", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                     Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         app.altsquad.glyphgallery.model.LevelBarStyle.entries.forEach { st ->
                             FilterChip(selected = chgStyle == st, onClick = {
@@ -559,7 +559,7 @@ private fun TriggersTab(state: GlyphUiState, vm: GlyphViewModel) {
                             }, label = { Text(st.label) })
                         }
                     }
-                    Text("Таймер (тест 10 сек)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    Text("Таймер", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                     Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         app.altsquad.glyphgallery.model.LevelBarStyle.entries.forEach { st ->
                             FilterChip(selected = tmrStyle == st, onClick = {
@@ -632,7 +632,7 @@ private fun TriggersTab(state: GlyphUiState, vm: GlyphViewModel) {
         }
 
         item {
-            SectionLabel("Tasker / MacroDroid (активно)")
+            SectionLabel("Автоматизация")
             val actions = listOf(
                 "app.altsquad.glyphgallery.RUN" to "extra: design (название или id), loops (1..3)",
                 "app.altsquad.glyphgallery.SHOW" to "extra: text (бегущая строка) или level (0..1), style",
@@ -836,7 +836,7 @@ private fun BeatTab(state: GlyphUiState, vm: GlyphViewModel) {
             }
         }
 
-        item { SectionLabel("Темы визуализатора (форма от спектра FFT)") }
+        item { SectionLabel("Визуализатор") }
         itemsIndexed(BeatTheme.entries) { idx, theme ->
             SegmentedSettingRow(
                 index = idx,

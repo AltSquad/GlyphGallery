@@ -1,0 +1,1 @@
+F-Droid preparation: MIT license, disabled Play dependency metadata, Fastlane metadata, and updated OpenGlyphClient documentation.

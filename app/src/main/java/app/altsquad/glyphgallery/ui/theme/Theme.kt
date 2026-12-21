@@ -114,10 +114,10 @@ fun GlyphGalleryTheme(
     val baseTypo = Typography()
     // Bind all common heading weights to the real Regular OTF and disable fake-bold synthesis
     val ndotFamily = FontFamily(
-        Font(R.font.ndot55_caps, weight = FontWeight.Normal),
-        Font(R.font.ndot55_caps, weight = FontWeight.Medium),
-        Font(R.font.ndot55_caps, weight = FontWeight.SemiBold),
-        Font(R.font.ndot55_caps, weight = FontWeight.Bold)
+        Font(R.font.ndot57_caps, weight = FontWeight.Normal),
+        Font(R.font.ndot57_caps, weight = FontWeight.Medium),
+        Font(R.font.ndot57_caps, weight = FontWeight.SemiBold),
+        Font(R.font.ndot57_caps, weight = FontWeight.Bold)
     )
     val typography = if (useNdotFont) {
         baseTypo.copy(

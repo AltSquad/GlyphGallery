@@ -122,7 +122,7 @@ fun ExpressiveSwitch(
             label = "nothingThumbOffset"
         )
         val thumbColor = if (isDark) {
-            lerp(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.colorScheme.primaryContainer, 0.35f)
+            lerp(MaterialTheme.colorScheme.surfaceContainerLowest, MaterialTheme.colorScheme.surfaceContainer, 0.35f)
         } else {
             MaterialTheme.colorScheme.surfaceContainerLowest
         }

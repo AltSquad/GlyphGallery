@@ -28,19 +28,19 @@ private val ExpressiveDarkScheme = darkColorScheme(
     onSecondaryContainer = Color(0xFFF2F2F2),
     tertiary = NothingRed,
     onTertiary = Color(0xFFFFFFFF),
-    background = Color(0xFF0B0B0C),
+    background = Color(0xFF141416),
     onBackground = Color(0xFFF5F5F5),
-    surface = Color(0xFF0B0B0C),
+    surface = Color(0xFF141416),
     onSurface = Color(0xFFF5F5F5),
-    surfaceVariant = Color(0xFF232326),
-    onSurfaceVariant = Color(0xFFA9A9AF),
-    outline = Color(0xFF3A3A3F),
-    outlineVariant = Color(0xFF26262A),
-    surfaceContainerLowest = Color(0xFF050506),
-    surfaceContainerLow = Color(0xFF121214),
-    surfaceContainer = Color(0xFF18181B),
-    surfaceContainerHigh = Color(0xFF212124),
-    surfaceContainerHighest = Color(0xFF2B2B30)
+    surfaceVariant = Color(0xFF28282C),
+    onSurfaceVariant = Color(0xFFB0B0B6),
+    outline = Color(0xFF6B6B72),
+    outlineVariant = Color(0xFF2E2E33),
+    surfaceContainerLowest = Color(0xFF0E0E10),
+    surfaceContainerLow = Color(0xFF1A1A1D),
+    surfaceContainer = Color(0xFF202024),
+    surfaceContainerHigh = Color(0xFF29292E),
+    surfaceContainerHighest = Color(0xFF333338)
 )
 
 private val ExpressiveLightScheme = lightColorScheme(
@@ -97,10 +97,10 @@ fun GlyphGalleryTheme(
             background = Color.Black,
             surface = Color.Black,
             surfaceContainerLowest = Color.Black,
-            surfaceContainerLow = Color(0xFF0A0A0B),
-            surfaceContainer = Color(0xFF121214),
-            surfaceContainerHigh = Color(0xFF1B1B1E),
-            surfaceContainerHighest = Color(0xFF242428)
+            surfaceContainerLow = Color.Black,
+            surfaceContainer = Color(0xFF0D0D0F),
+            surfaceContainerHigh = Color(0xFF151518),
+            surfaceContainerHighest = Color(0xFF1E1E22)
         )
     }
 

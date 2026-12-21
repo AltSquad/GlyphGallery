@@ -46,9 +46,14 @@ object GlyphMatrixBridge {
             else -> {
                 val m = Build.MODEL.orEmpty().uppercase()
                 val prod = Build.PRODUCT.orEmpty().uppercase()
+                val dev = Build.DEVICE.orEmpty().uppercase()
+                val hw = Build.HARDWARE.orEmpty().uppercase()
+                val all = "$m $prod $dev $hw"
                 when {
-                    m.contains("A024") || prod.contains("METROID") -> GlyphDevice.PHONE_3
-                    m.contains("A069P") || prod.contains("FROGGERPRO") -> GlyphDevice.PHONE_4A_PRO
+                    all.contains("A069P") || all.contains("25111P") || all.contains("FROGGERPRO") || all.contains("4A PRO") ->
+                        GlyphDevice.PHONE_4A_PRO
+                    all.contains("A024") || all.contains("23112") || all.contains("METROID") || all.contains("PHONE (3)") ->
+                        GlyphDevice.PHONE_3
                     else -> null
                 }
             }

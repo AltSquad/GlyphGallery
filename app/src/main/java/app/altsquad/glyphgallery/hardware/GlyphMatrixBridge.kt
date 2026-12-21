@@ -7,8 +7,10 @@ import android.os.Build
 import app.altsquad.glyphgallery.model.GlyphDevice
 import app.altsquad.glyphgallery.model.GlyphFrameData
 import app.altsquad.glyphgallery.model.GlyphMatrixMask
-import java.lang.reflect.Proxy
-import java.util.concurrent.CopyOnWriteArrayList
+import app.altsquad.glyphgallery.openglyph.OpenGlyphClient
+import app.altsquad.glyphgallery.openglyph.OpenGlyphConstants
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class HardwareStatus(
     val manufacturer: String,
@@ -22,207 +24,128 @@ data class HardwareStatus(
 )
 
 /**
- * Reflection bridge for Nothing `glyph-matrix-sdk-2.0.aar` (`com.nothing.ketchum.*`).
- * Compiles standalone without proprietary blobs; binds real hardware automatically when
- * the AAR is bundled (as done in GitHub Actions CI builds).
+ * Hardware bridge backed entirely by the open-source [OpenGlyphClient] Binder transport.
+ * Zero dependency on the proprietary `glyph-matrix-sdk-2.0.aar` — ready for F-Droid Main.
  */
 object GlyphMatrixBridge {
+    private val client = OpenGlyphClient()
 
-    private const val MANAGER_CLASS = "com.nothing.ketchum.GlyphMatrixManager"
-    private const val CALLBACK_CLASS = "com.nothing.ketchum.GlyphMatrixManager\$Callback"
-    private const val GLYPH_CLASS = "com.nothing.ketchum.Glyph"
-    private const val COMMON_CLASS = "com.nothing.ketchum.Common"
-    private const val TOYS_PKG = "com.nothing.thirdparty"
-    private const val TOYS_ACT = "com.nothing.thirdparty.matrix.toys.manager.ToysManagerActivity"
+    val isConnected: Boolean
+        get() = client.isConnected
 
-    @Volatile
-    private var managerInstance: Any? = null
+    fun addConnectionListener(listener: (Boolean) -> Unit) = client.addConnectionListener(listener)
 
-    @Volatile
-    var isConnected: Boolean = false
-        private set
+    fun removeConnectionListener(listener: (Boolean) -> Unit) = client.removeConnectionListener(listener)
 
-    private val connectListeners = CopyOnWriteArrayList<(Boolean) -> Unit>()
-
-    fun addConnectionListener(listener: (Boolean) -> Unit) {
-        connectListeners.add(listener)
-    }
-
-    fun removeConnectionListener(listener: (Boolean) -> Unit) {
-        connectListeners.remove(listener)
-    }
-
-    private fun notifyListeners(connected: Boolean) {
-        isConnected = connected
-        connectListeners.forEach { runCatching { it(connected) } }
-    }
-
-    fun isSdkPresent(): Boolean = runCatching {
-        Class.forName(MANAGER_CLASS)
-        true
-    }.getOrDefault(false)
-
-    /** Reads `Common.getDeviceMatrixLength()` when SDK is present (13 on Phone (4a) Pro, 25 on Phone (3)). */
-    fun queryDeviceMatrixLength(): Int? = runCatching {
-        val common = Class.forName(COMMON_CLASS)
-        val method = common.getMethod("getDeviceMatrixLength")
-        (method.invoke(null) as? Int)?.takeIf { it > 0 }
-    }.getOrNull()
+    fun isSdkPresent(): Boolean = true
 
     fun detectDevice(): GlyphDevice? {
-        val mfr = Build.MANUFACTURER.orEmpty()
-        val model = Build.MODEL.orEmpty()
-        val isNothing = mfr.equals("Nothing", ignoreCase = true)
-        val sdkLen = queryDeviceMatrixLength()
-        return when {
-            sdkLen == 13 -> GlyphDevice.PHONE_4A_PRO
-            sdkLen == 25 -> GlyphDevice.PHONE_3
-            model.equals("A069P", ignoreCase = true) -> GlyphDevice.PHONE_4A_PRO
-            isNothing && Build.VERSION.SDK_INT >= 35 -> GlyphDevice.PHONE_3
-            else -> null
+        return when (client.detectMatrixLength()) {
+            OpenGlyphConstants.MATRIX_LENGTH_PHONE_3 -> GlyphDevice.PHONE_3
+            OpenGlyphConstants.MATRIX_LENGTH_PHONE_4A_PRO -> GlyphDevice.PHONE_4A_PRO
+            else -> {
+                val m = Build.MODEL.orEmpty().uppercase()
+                val prod = Build.PRODUCT.orEmpty().uppercase()
+                when {
+                    m.contains("A024") || prod.contains("METROID") -> GlyphDevice.PHONE_3
+                    m.contains("A069P") || prod.contains("FROGGERPRO") -> GlyphDevice.PHONE_4A_PRO
+                    else -> null
+                }
+            }
         }
     }
 
     fun inspect(context: Context): HardwareStatus {
-        val mfr = Build.MANUFACTURER.orEmpty()
+        val mfg = Build.MANUFACTURER.orEmpty()
         val model = Build.MODEL.orEmpty()
-        val isNothing = mfr.equals("Nothing", ignoreCase = true)
-        val sdkPresent = isSdkPresent()
+        val isNothing = mfg.equals("nothing", ignoreCase = true)
         val detected = detectDevice()
-
+        val svcPresent = client.isServiceAvailable(context)
         val note = when {
-            !sdkPresent && !isNothing -> "Симулятор (SDK не встроен)"
-            !sdkPresent && isNothing -> "Nothing найден, но SDK не встроен в сборку"
-            sdkPresent && !isNothing -> "SDK встроен · устройство не Nothing (симулятор)"
-            isConnected -> "Подключено к ${detected?.shortName ?: "Glyph Matrix"}"
-            else -> "SDK готов · ожидание подключения"
+            detected != null && isConnected -> "OpenGlyphClient подключён к ${detected.displayName}"
+            detected != null && svcPresent -> "OpenGlyphClient готов (сервис найден, ждёт подключения)"
+            isNothing -> "Устройство Nothing ($model), но матричный сервис не обнаружен"
+            else -> "Обычный Android-устройство — работает экранный симулятор"
         }
-
         return HardwareStatus(
-            manufacturer = mfr.ifBlank { "Неизвестно" },
-            model = model.ifBlank { "Неизвестно" },
+            manufacturer = mfg,
+            model = model,
             sdkInt = Build.VERSION.SDK_INT,
             isNothingDevice = isNothing,
             detectedDevice = detected,
-            ketchumSdkPresent = sdkPresent,
+            ketchumSdkPresent = svcPresent,
             isConnected = isConnected,
             note = note
         )
     }
 
-    /** Resolves official `Glyph.DEVICE_23112` (Phone 3) or `Glyph.DEVICE_25111p` (Phone 4a Pro). */
-    private fun resolveDeviceConstant(device: GlyphDevice): String {
-        val fieldName = when (device) {
-            GlyphDevice.PHONE_3 -> "DEVICE_23112"
-            GlyphDevice.PHONE_4A_PRO -> "DEVICE_25111p"
-        }
-        return runCatching {
-            val glyphClass = Class.forName(GLYPH_CLASS)
-            glyphClass.getField(fieldName).get(null) as? String ?: device.sdkTarget
-        }.getOrDefault(device.sdkTarget)
-    }
-
-    /** Connects to Nothing system Glyph proxy service and registers target device. */
-    @Synchronized
-    fun connect(context: Context, fallbackDevice: GlyphDevice = GlyphDevice.PHONE_4A_PRO, onConnected: (() -> Unit)? = null): Boolean {
-        if (!isSdkPresent()) return false
-        val targetDevice = detectDevice() ?: fallbackDevice
-        val appContext = context.applicationContext
-
-        return runCatching {
-            val mgrClass = Class.forName(MANAGER_CLASS)
-            val cbClass = Class.forName(CALLBACK_CLASS)
-
-            val mgr = managerInstance ?: mgrClass.getMethod("getInstance", Context::class.java)
-                .invoke(null, appContext)
-                ?: return false
-            managerInstance = mgr
-
-            if (isConnected) {
-                onConnected?.invoke()
-                return true
-            }
-
-            val proxy = Proxy.newProxyInstance(
-                cbClass.classLoader,
-                arrayOf(cbClass)
-            ) { _, method, _ ->
-                when (method.name) {
-                    "onServiceConnected" -> {
-                        runCatching {
-                            val devConst = resolveDeviceConstant(targetDevice)
-                            mgrClass.getMethod("register", String::class.java).invoke(mgr, devConst)
-                        }
-                        notifyListeners(true)
-                        onConnected?.invoke()
-                    }
-                    "onServiceDisconnected" -> {
-                        notifyListeners(false)
+    fun connect(
+        context: Context,
+        fallbackDevice: GlyphDevice = GlyphDevice.PHONE_4A_PRO,
+        onConnected: (() -> Unit)? = null
+    ): Boolean {
+        val device = detectDevice() ?: fallbackDevice
+        val code = if (device == GlyphDevice.PHONE_3) OpenGlyphConstants.MODEL_PHONE_3 else OpenGlyphConstants.MODEL_PHONE_4A_PRO
+        if (onConnected != null) {
+            val cb = object : (Boolean) -> Unit {
+                override fun invoke(ok: Boolean) {
+                    if (ok) {
+                        client.removeConnectionListener(this)
+                        onConnected()
                     }
                 }
-                null
             }
-
-            mgrClass.getMethod("init", cbClass).invoke(mgr, proxy)
-            true
-        }.getOrDefault(false)
-    }
-
-    @Synchronized
-    fun disconnect() {
-        val mgr = managerInstance ?: return
-        runCatching {
-            mgr.javaClass.getMethod("turnOff").invoke(mgr)
+            client.addConnectionListener(cb)
         }
-        runCatching {
-            mgr.javaClass.getMethod("unInit").invoke(mgr)
+        return client.connect(context, code)
+    }
+
+    suspend fun connectAndWait(
+        context: Context,
+        fallbackDevice: GlyphDevice = GlyphDevice.PHONE_4A_PRO,
+        timeoutMs: Long = 1500L
+    ): Boolean {
+        if (isConnected) return true
+        val done = CompletableDeferred<Boolean>()
+        val listener: (Boolean) -> Unit = { ok -> if (ok) done.complete(true) }
+        addConnectionListener(listener)
+        val started = connect(context, fallbackDevice) { done.complete(true) }
+        if (!started) {
+            removeConnectionListener(listener)
+            return false
         }
-        notifyListeners(false)
+        val ok = withTimeoutOrNull(timeoutMs) { done.await() } ?: isConnected
+        removeConnectionListener(listener)
+        return ok
     }
 
-    fun turnOff(): Boolean {
-        val mgr = managerInstance ?: return false
-        return runCatching {
-            mgr.javaClass.getMethod("turnOff").invoke(mgr)
-            true
-        }.getOrDefault(false)
-    }
-
-    /** Sends frame directly from foreground app (`setAppMatrixFrame(int[])`, requires OS 20250801+). */
     fun pushAppFrame(device: GlyphDevice, frame: GlyphFrameData): Boolean {
-        val mgr = managerInstance ?: return false
         val arr = toHardwareArray(device, frame)
-        return runCatching {
-            mgr.javaClass.getMethod("setAppMatrixFrame", IntArray::class.java).invoke(mgr, arr)
-            true
-        }.getOrElse {
-            // Fallback for older service builds
-            runCatching {
-                mgr.javaClass.getMethod("setMatrixFrame", IntArray::class.java).invoke(mgr, arr)
-                true
-            }.getOrDefault(false)
-        }
+        return client.setAppMatrixColors(arr) || client.setMatrixColors(arr)
     }
 
-    /** Sends frame from Glyph Toy service (`setMatrixFrame(int[])`). */
     fun pushToyFrame(device: GlyphDevice, frame: GlyphFrameData): Boolean {
-        val mgr = managerInstance ?: return false
         val arr = toHardwareArray(device, frame)
-        return runCatching {
-            mgr.javaClass.getMethod("setMatrixFrame", IntArray::class.java).invoke(mgr, arr)
-            true
-        }.getOrDefault(false)
+        return client.setMatrixColors(arr)
     }
+
+    fun turnOff() {
+        client.closeAppMatrix()
+    }
+
+    fun disconnect() {
+        client.disconnect()
+    }
+
+    fun toHardwareArray(device: GlyphDevice, frame: GlyphFrameData): IntArray =
+        GlyphMatrixMask.toSquareGrid(device, frame)
 
     fun openSystemToysManager(context: Context): Boolean {
         val candidates = listOf(
-            // Verified on Nothing OS 5 via dumpsys package com.nothing.thirdparty
-            Intent("com.nothing.glyph.TOYS_MANAGER").apply { setPackage(TOYS_PKG) },
-            Intent().apply { component = ComponentName(TOYS_PKG, "com.nothing.thirdparty.matrix.toys.preview.ToysPreviewActivity") },
-            Intent("com.nothing.glyph.TOYS_MANAGER"),
-            // Legacy Nothing OS 3/4 fallbacks
-            Intent().apply { component = ComponentName(TOYS_PKG, TOYS_ACT) },
-            Intent().apply { component = ComponentName("com.nothing.thirdparty", "com.nothing.thirdparty.matrix.toys.ToysManagerActivity") },
+            Intent(OpenGlyphConstants.ACTION_TOYS_MANAGER_OS5).apply { setPackage(OpenGlyphConstants.SERVICE_PACKAGE) },
+            Intent().apply { component = ComponentName(OpenGlyphConstants.SERVICE_PACKAGE, OpenGlyphConstants.ACT_TOYS_PREVIEW_OS5) },
+            Intent(OpenGlyphConstants.ACTION_TOYS_MANAGER_OS5),
+            Intent().apply { component = ComponentName(OpenGlyphConstants.SERVICE_PACKAGE, OpenGlyphConstants.ACT_TOYS_MANAGER_LEGACY) },
             Intent("com.nothing.glyph.TOY_MANAGER"),
             Intent("com.nothing.settings.GLYPH_INTERFACE")
         )
@@ -232,13 +155,10 @@ object GlyphMatrixBridge {
                 if (intent.resolveActivity(context.packageManager) != null) {
                     context.startActivity(intent)
                     true
-                } else {
-                    false
-                }
+                } else false
             }.getOrDefault(false)
             if (ok) return true
         }
-        // Final fallback: direct launch attempt ignoring resolveActivity (for Nothing OS 5 package visibility)
         for (base in candidates.take(4)) {
             val ok = runCatching {
                 base.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -248,29 +168,5 @@ object GlyphMatrixBridge {
             if (ok) return true
         }
         return false
-    }
-
-    fun toHardwareArray(device: GlyphDevice, frame: GlyphFrameData): IntArray =
-        GlyphMatrixMask.toSquareGrid(device, frame)
-
-    /** Connects to GlyphMatrixManager and waits briefly for `onServiceConnected` before returning. */
-    suspend fun connectAndWait(
-        context: Context,
-        fallbackDevice: GlyphDevice = GlyphDevice.PHONE_4A_PRO,
-        timeoutMs: Long = 1500L
-    ): Boolean {
-        if (!isSdkPresent()) return false
-        if (isConnected && managerInstance != null) return true
-        val done = kotlinx.coroutines.CompletableDeferred<Boolean>()
-        val listener: (Boolean) -> Unit = { ok -> if (ok) done.complete(true) }
-        addConnectionListener(listener)
-        val started = connect(context, fallbackDevice) { done.complete(true) }
-        if (!started) {
-            removeConnectionListener(listener)
-            return false
-        }
-        val ok = kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { done.await() } ?: isConnected
-        removeConnectionListener(listener)
-        return ok
     }
 }

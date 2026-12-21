@@ -219,20 +219,8 @@ open class GlyphToyService(private val fixedSlotIndex: Int = -1) : Service() {
         }
     }
 
-    private fun resolveMsgGlyphToy(): Int = readStaticInt("MSG_GLYPH_TOY", 1)
-    private fun resolveMsgDataKey(): String = readStaticString("MSG_GLYPH_TOY_DATA", "event")
-    private fun resolveEventAod(): String = readStaticString("EVENT_AOD", "aod")
-    private fun resolveEventChange(): String = readStaticString("EVENT_CHANGE", "change")
-
-    private fun readStaticInt(field: String, fallback: Int): Int = runCatching {
-        Class.forName(GLYPH_TOY_CLASS).getField(field).getInt(null)
-    }.getOrDefault(fallback)
-
-    private fun readStaticString(field: String, fallback: String): String = runCatching {
-        Class.forName(GLYPH_TOY_CLASS).getField(field).get(null) as? String ?: fallback
-    }.getOrDefault(fallback)
-
-    companion object {
-        private const val GLYPH_TOY_CLASS = "com.nothing.ketchum.GlyphToy"
-    }
+    private fun resolveMsgGlyphToy(): Int = app.altsquad.glyphgallery.openglyph.OpenGlyphConstants.MSG_GLYPH_TOY
+    private fun resolveMsgDataKey(): String = app.altsquad.glyphgallery.openglyph.OpenGlyphConstants.MSG_GLYPH_TOY_DATA
+    private fun resolveEventAod(): String = app.altsquad.glyphgallery.openglyph.OpenGlyphConstants.EVENT_AOD
+    private fun resolveEventChange(): String = app.altsquad.glyphgallery.openglyph.OpenGlyphConstants.EVENT_CHANGE
 }

@@ -422,4 +422,48 @@ object GlyphMatrixMask {
         }
         return GlyphFrameData(p = p.toList(), d = 48)
     }
+
+    fun renderLevelFrame(
+        device: GlyphDevice,
+        level: Float,
+        style: LevelBarStyle = LevelBarStyle.BOTTOM_UP,
+        maxBrightness: Int = 255
+    ): GlyphFrameData {
+        val clamped = level.coerceIn(0f, 1f)
+        val bright = maxBrightness.coerceIn(40, 255)
+        val dim = (bright * 0.10f).toInt().coerceAtLeast(10)
+        val side = device.side
+        val c = (side - 1) / 2f
+        val r = side / 2f
+        val coords = coordsFor(device)
+        val p = IntArray(coords.size) { dim }
+        for (i in coords.indices) {
+            val (x, y) = coords[i]
+            val dx = x - c
+            val dy = y - c
+            val dist = kotlin.math.hypot(dx, dy)
+            val on = when (style) {
+                LevelBarStyle.BOTTOM_UP -> y >= side - clamped * side
+                LevelBarStyle.RING -> {
+                    if (dist < r * 0.62f || dist > r * 1.0f) false
+                    else {
+                        // Top-clockwise angle 0..1
+                        val a = ((kotlin.math.atan2(dx, -dy) + 2.0 * Math.PI) % (2.0 * Math.PI)) / (2.0 * Math.PI)
+                        a <= clamped
+                    }
+                }
+                LevelBarStyle.RADIAL -> dist <= clamped * r
+                LevelBarStyle.MIRROR -> {
+                    val half = side / 2f
+                    kotlin.math.abs(y - c) <= clamped * half
+                }
+                LevelBarStyle.DOTS -> {
+                    val row = (side - 1) - y
+                    row < (clamped * side).toInt() && (x % 2 == 0 || y % 2 == 0)
+                }
+            }
+            p[i] = if (on) bright else if (style == LevelBarStyle.RING && dist < r * 0.62f) 0 else dim
+        }
+        return GlyphFrameData(p = p.toList(), d = 120)
+    }
 }

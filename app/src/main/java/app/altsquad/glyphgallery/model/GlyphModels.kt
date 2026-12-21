@@ -224,3 +224,19 @@ data class AppSettings(
     val bedtimeEnabled: Boolean = false,
     val bedtimeRange: String = "23:00 - 07:00"
 )
+
+@Serializable
+enum class LevelBarStyle(val label: String) {
+    BOTTOM_UP("Снизу вверх"),
+    RING("Кольцо"),
+    RADIAL("Из центра"),
+    MIRROR("Симметрия"),
+    DOTS("Точки")
+}
+
+@Serializable
+data class LevelBarConfig(
+    val style: LevelBarStyle = LevelBarStyle.BOTTOM_UP,
+    val maxBrightness: Int = 255,
+    val durationMs: Int = 1400
+)

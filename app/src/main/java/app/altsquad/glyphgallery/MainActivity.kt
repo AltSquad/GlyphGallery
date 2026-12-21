@@ -45,7 +45,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        app.altsquad.glyphgallery.hardware.GlyphActionManager.start(this)
+        app.altsquad.glyphgallery.hardware.GlyphBackgroundService.start(this)
         setContent {
             val vm: GlyphViewModel = viewModel()
             val state by vm.uiState.collectAsState()

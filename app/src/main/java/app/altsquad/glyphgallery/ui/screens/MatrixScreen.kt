@@ -488,6 +488,74 @@ private fun TriggersTab(state: GlyphUiState, vm: GlyphViewModel) {
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
+        item {
+            val ctx = LocalContext.current
+            var volStyle by remember { mutableStateOf(app.altsquad.glyphgallery.hardware.GlyphActionManager.volumeBarConfig.style) }
+            var chgStyle by remember { mutableStateOf(app.altsquad.glyphgallery.hardware.GlyphActionManager.chargingBarConfig.style) }
+            var tmrStyle by remember { mutableStateOf(app.altsquad.glyphgallery.hardware.GlyphActionManager.timerBarConfig.style) }
+            var maxBright by remember { mutableFloatStateOf(app.altsquad.glyphgallery.hardware.GlyphActionManager.volumeBarConfig.maxBrightness.toFloat()) }
+
+            SectionLabel("Индикаторы (кастом стиля)")
+            SegmentedCard(index = 0, count = 1) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("Яркость индикаторов: ${maxBright.toInt()}/255", style = MaterialTheme.typography.bodySmall)
+                    Slider(
+                        value = maxBright,
+                        onValueChange = {
+                            maxBright = it
+                            val b = it.toInt()
+                            app.altsquad.glyphgallery.hardware.GlyphActionManager.volumeBarConfig =
+                                app.altsquad.glyphgallery.hardware.GlyphActionManager.volumeBarConfig.copy(maxBrightness = b)
+                            app.altsquad.glyphgallery.hardware.GlyphActionManager.chargingBarConfig =
+                                app.altsquad.glyphgallery.hardware.GlyphActionManager.chargingBarConfig.copy(maxBrightness = b)
+                            app.altsquad.glyphgallery.hardware.GlyphActionManager.timerBarConfig =
+                                app.altsquad.glyphgallery.hardware.GlyphActionManager.timerBarConfig.copy(maxBrightness = b)
+                        },
+                        valueRange = 40f..255f
+                    )
+                    Text("Громкость", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        app.altsquad.glyphgallery.model.LevelBarStyle.entries.forEach { st ->
+                            FilterChip(selected = volStyle == st, onClick = {
+                                volStyle = st
+                                val cfg = app.altsquad.glyphgallery.model.LevelBarConfig(st, maxBright.toInt(), 1400)
+                                app.altsquad.glyphgallery.hardware.GlyphActionManager.volumeBarConfig = cfg
+                                app.altsquad.glyphgallery.hardware.GlyphActionManager.showLevelBar(ctx, 0.72f, cfg)
+                            }, label = { Text(st.label) })
+                        }
+                    }
+                    Text("Зарядка (текущий %)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        app.altsquad.glyphgallery.model.LevelBarStyle.entries.forEach { st ->
+                            FilterChip(selected = chgStyle == st, onClick = {
+                                chgStyle = st
+                                val cfg = app.altsquad.glyphgallery.model.LevelBarConfig(st, maxBright.toInt(), 2200)
+                                app.altsquad.glyphgallery.hardware.GlyphActionManager.chargingBarConfig = cfg
+                                app.altsquad.glyphgallery.hardware.GlyphActionManager.showLevelBar(
+                                    ctx,
+                                    app.altsquad.glyphgallery.hardware.GlyphActionManager.readBatteryPercent(ctx),
+                                    cfg
+                                )
+                            }, label = { Text(st.label) })
+                        }
+                    }
+                    Text("Таймер (тест 10 сек)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        app.altsquad.glyphgallery.model.LevelBarStyle.entries.forEach { st ->
+                            FilterChip(selected = tmrStyle == st, onClick = {
+                                tmrStyle = st
+                                val cfg = app.altsquad.glyphgallery.model.LevelBarConfig(st, maxBright.toInt(), 10000)
+                                app.altsquad.glyphgallery.hardware.GlyphActionManager.timerBarConfig = cfg
+                                app.altsquad.glyphgallery.hardware.GlyphActionManager.runTimerPreview(ctx, 10, cfg)
+                            }, label = { Text(st.label) })
+                        }
+                    }
+                }
+            }
+        }
         item { SectionLabel("Встроенные триггеры (${state.triggerRules.size})") }
         itemsIndexed(state.triggerRules, key = { _, t -> t.id }) { idx, tr ->
             val design = state.findDesign(tr.designId)
@@ -611,11 +679,21 @@ private fun BeatTab(state: GlyphUiState, vm: GlyphViewModel) {
     LaunchedEffect(state.beatPlaying, state.activeBeatTheme, state.settings.targetDevice) {
         if (state.beatPlaying) {
             GlyphMatrixBridge.connectAndWait(beatCtx, state.settings.targetDevice)
-            while (state.beatPlaying) {
-                val live = GlyphMatrixMask.renderBeatFrame(state.settings.targetDevice, state.activeBeatTheme, phase)
-                GlyphMatrixBridge.pushAppFrame(state.settings.targetDevice, live)
-                delay(50)
-                phase += 0.14f
+            val audioOk = app.altsquad.glyphgallery.hardware.GlyphAudioReactor.start()
+            try {
+                while (state.beatPlaying) {
+                    val energy = if (audioOk) app.altsquad.glyphgallery.hardware.GlyphAudioReactor.energy.value else 0.5f
+                    val live = GlyphMatrixMask.renderBeatFrame(state.settings.targetDevice, state.activeBeatTheme, phase)
+                    val scaled = if (audioOk) {
+                        val mult = (0.15f + energy * 1.4f).coerceIn(0f, 1.4f)
+                        live.copy(p = live.p.map { (it * mult).toInt().coerceIn(0, 255) })
+                    } else live
+                    GlyphMatrixBridge.pushAppFrame(state.settings.targetDevice, scaled)
+                    delay(48)
+                    phase += if (audioOk) (0.04f + energy * 0.24f) else 0.14f
+                }
+            } finally {
+                app.altsquad.glyphgallery.hardware.GlyphAudioReactor.stop()
             }
         } else {
             GlyphMatrixBridge.turnOff()

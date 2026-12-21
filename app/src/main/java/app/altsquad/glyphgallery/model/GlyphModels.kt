@@ -218,6 +218,7 @@ data class AppSettings(
     val dynamicColors: Boolean = true,
     val amoledDark: Boolean = false,
     val useNdotFont: Boolean = false,
+    val useNothingSwitches: Boolean = false,
     val ledGapFactor: Float = 0.22f,
     val showOffLeds: Boolean = true,
     val showLedGlow: Boolean = true,

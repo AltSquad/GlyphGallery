@@ -16,9 +16,13 @@ import androidx.compose.ui.text.font.FontSynthesis
 import androidx.compose.ui.text.font.FontWeight
 import app.altsquad.glyphgallery.R
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import app.altsquad.glyphgallery.model.ThemeMode
+
+val LocalUseNothingSwitch = compositionLocalOf { false }
 
 private val NothingRed = Color(0xFFD71921)
 private val NothingRedBright = Color(0xFFFF2B33)
@@ -82,6 +86,7 @@ fun GlyphGalleryTheme(
     dynamicColors: Boolean,
     amoledDark: Boolean,
     useNdotFont: Boolean = false,
+    useNothingSwitches: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -131,10 +136,12 @@ fun GlyphGalleryTheme(
         )
     } else baseTypo
 
-    MaterialExpressiveTheme(
-        colorScheme = scheme,
-        typography = typography,
-        motionScheme = MotionScheme.expressive(),
-        content = content
-    )
+    CompositionLocalProvider(LocalUseNothingSwitch provides useNothingSwitches) {
+        MaterialExpressiveTheme(
+            colorScheme = scheme,
+            typography = typography,
+            motionScheme = MotionScheme.expressive(),
+            content = content
+        )
+    }
 }

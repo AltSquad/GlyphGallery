@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import app.altsquad.glyphgallery.model.ThemeMode
 
 val LocalUseNothingSwitch = compositionLocalOf { false }
+val LocalUseMonetMatrix = compositionLocalOf { false }
 
 private val NothingRed = Color(0xFFD71921)
 private val NothingRedBright = Color(0xFFFF2B33)
@@ -136,7 +137,11 @@ fun GlyphGalleryTheme(
         )
     } else baseTypo
 
-    CompositionLocalProvider(LocalUseNothingSwitch provides useNothingSwitches) {
+    val useMonetMatrix = dynamicColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    CompositionLocalProvider(
+        LocalUseNothingSwitch provides useNothingSwitches,
+        LocalUseMonetMatrix provides useMonetMatrix
+    ) {
         MaterialExpressiveTheme(
             colorScheme = scheme,
             typography = typography,

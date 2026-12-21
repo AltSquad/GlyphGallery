@@ -382,7 +382,7 @@ object GlyphMatrixMask {
             val ang = kotlin.math.atan2(dy, dx)
             val v = when (theme) {
                 BeatTheme.EQUALIZER -> {
-                    val colNorm = x.toFloat() / (side - 1).coerceAtLeast(1)
+                    val colNorm = kotlin.math.abs((x - c) / c.coerceAtLeast(1f))
                     val h = (0.06f + bandAt(colNorm) * 0.94f).coerceIn(0f, 1f)
                     val barTop = side - h * side
                     when {
@@ -458,7 +458,7 @@ object GlyphMatrixMask {
                     if (arm > thresh) (125 + ((arm - thresh) / (1f - thresh)) * 130).toInt() else 0
                 }
                 BeatTheme.DROPS -> {
-                    val colNorm = x.toFloat() / (side - 1).coerceAtLeast(1)
+                    val colNorm = kotlin.math.abs((x - c) / c.coerceAtLeast(1f))
                     val bVal = bandAt(colNorm)
                     val head = (side - 1) - (bVal * (side - 1))
                     val tail = (y - head)

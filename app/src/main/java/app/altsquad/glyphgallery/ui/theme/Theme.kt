@@ -14,48 +14,59 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import app.altsquad.glyphgallery.model.ThemeMode
 
+private val NothingRed = Color(0xFFD71921)
+private val NothingRedBright = Color(0xFFFF2B33)
+
 private val ExpressiveDarkScheme = darkColorScheme(
-    primary = Color(0xFFFF8A6B),
-    onPrimary = Color(0xFF3E0A04),
-    primaryContainer = Color(0xFF74232A),
-    onPrimaryContainer = Color(0xFFFFDAD2),
-    secondary = Color(0xFFE7BDB6),
-    onSecondary = Color(0xFF442925),
-    secondaryContainer = Color(0xFF4A1B1E),
-    onSecondaryContainer = Color(0xFFFFDAD2),
-    tertiary = Color(0xFFF3C677),
-    onTertiary = Color(0xFF3D2A00),
-    background = Color(0xFF140D0E),
-    onBackground = Color(0xFFF5ECEC),
-    surface = Color(0xFF140D0E),
-    onSurface = Color(0xFFF5ECEC),
-    surfaceVariant = Color(0xFF3A2829),
-    onSurfaceVariant = Color(0xFFCBB8B7),
-    surfaceContainerLowest = Color(0xFF0E0809),
-    surfaceContainerLow = Color(0xFF1C1314),
-    surfaceContainer = Color(0xFF231819),
-    surfaceContainerHigh = Color(0xFF2E2022),
-    surfaceContainerHighest = Color(0xFF39292B)
+    primary = NothingRedBright,
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFF4F090C),
+    onPrimaryContainer = Color(0xFFFFD6D8),
+    secondary = Color(0xFFE0E0E0),
+    onSecondary = Color(0xFF1A1A1A),
+    secondaryContainer = Color(0xFF2C2C2E),
+    onSecondaryContainer = Color(0xFFF2F2F2),
+    tertiary = NothingRed,
+    onTertiary = Color(0xFFFFFFFF),
+    background = Color(0xFF0B0B0C),
+    onBackground = Color(0xFFF5F5F5),
+    surface = Color(0xFF0B0B0C),
+    onSurface = Color(0xFFF5F5F5),
+    surfaceVariant = Color(0xFF232326),
+    onSurfaceVariant = Color(0xFFA9A9AF),
+    outline = Color(0xFF3A3A3F),
+    outlineVariant = Color(0xFF26262A),
+    surfaceContainerLowest = Color(0xFF050506),
+    surfaceContainerLow = Color(0xFF121214),
+    surfaceContainer = Color(0xFF18181B),
+    surfaceContainerHigh = Color(0xFF212124),
+    surfaceContainerHighest = Color(0xFF2B2B30)
 )
 
 private val ExpressiveLightScheme = lightColorScheme(
-    primary = Color(0xFF9C3D35),
+    primary = NothingRed,
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFFFDAD3),
-    onPrimaryContainer = Color(0xFF3F0404),
-    secondary = Color(0xFF775650),
+    primaryContainer = Color(0xFFFFDADC),
+    onPrimaryContainer = Color(0xFF410004),
+    secondary = Color(0xFF242426),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFFFDAD3),
-    onSecondaryContainer = Color(0xFF2C1511),
-    background = Color(0xFFFFF8F6),
-    onBackground = Color(0xFF231918),
-    surface = Color(0xFFFFF8F6),
-    onSurface = Color(0xFF231918),
+    secondaryContainer = Color(0xFFE6E6E9),
+    onSecondaryContainer = Color(0xFF151517),
+    tertiary = NothingRedBright,
+    onTertiary = Color(0xFFFFFFFF),
+    background = Color(0xFFF7F7F8),
+    onBackground = Color(0xFF111113),
+    surface = Color(0xFFF7F7F8),
+    onSurface = Color(0xFF111113),
+    surfaceVariant = Color(0xFFE8E8EB),
+    onSurfaceVariant = Color(0xFF56565C),
+    outline = Color(0xFFCBCBD0),
+    outlineVariant = Color(0xFFDFDFE3),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFFFF0ED),
-    surfaceContainer = Color(0xFFFCEAE6),
-    surfaceContainerHigh = Color(0xFFF6E4E0),
-    surfaceContainerHighest = Color(0xFFF0DEDB)
+    surfaceContainerLow = Color(0xFFF2F2F4),
+    surfaceContainer = Color(0xFFECECEF),
+    surfaceContainerHigh = Color(0xFFE5E5E8),
+    surfaceContainerHighest = Color(0xFFDDDDDF)
 )
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -86,10 +97,10 @@ fun GlyphGalleryTheme(
             background = Color.Black,
             surface = Color.Black,
             surfaceContainerLowest = Color.Black,
-            surfaceContainerLow = Color(0xFF0C0C0E),
-            surfaceContainer = Color(0xFF141417),
-            surfaceContainerHigh = Color(0xFF1D1D21),
-            surfaceContainerHighest = Color(0xFF27272C)
+            surfaceContainerLow = Color(0xFF0A0A0B),
+            surfaceContainer = Color(0xFF121214),
+            surfaceContainerHigh = Color(0xFF1B1B1E),
+            surfaceContainerHighest = Color(0xFF242428)
         )
     }
 

@@ -110,7 +110,7 @@ fun GlyphGalleryTheme(
     }
 
     val baseTypo = Typography()
-    val ndotFamily = FontFamily(Font(R.font.ndot57_caps))
+    val ndotFamily = FontFamily(Font(R.font.ndot55_caps))
     val typography = if (useNdotFont) {
         baseTypo.copy(
             displayLarge = baseTypo.displayLarge.copy(fontFamily = ndotFamily),

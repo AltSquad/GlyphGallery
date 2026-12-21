@@ -23,8 +23,8 @@ android {
         applicationId = "app.altsquad.glyphgallery"
         minSdk = 33
         targetSdk = 35
-        versionCode = 24
-        versionName = "3.2.7"
+        versionCode = 25
+        versionName = "3.2.8"
 
         val ghClientId = (project.findProperty("GITHUB_CLIENT_ID") as? String) ?: ""
         buildConfigField("String", "GITHUB_CLIENT_ID", "\"$ghClientId\"")
@@ -47,13 +47,10 @@ android {
 
     buildTypes {
         release {
-            // Keep shrinking off so reflection into optional Nothing GlyphMatrix SDK remains intact
             isMinifyEnabled = false
             isShrinkResources = false
-            signingConfig = if (hasReleaseSigning) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
             }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -82,6 +79,12 @@ android {
         buildConfig = true
     }
 
+    dependenciesInfo {
+        // Required for F-Droid reproducible builds (disables Google Play metadata block)
+        includeInApk = false
+        includeInBundle = false
+    }
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -90,8 +93,6 @@ android {
 }
 
 dependencies {
-    // Nothing GlyphMatrix SDK AAR is fetched at build time in CI (not committed to git)
-
     val composeBom = platform("androidx.compose:compose-bom:2025.09.00")
     implementation(composeBom)
 

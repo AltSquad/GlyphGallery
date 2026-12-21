@@ -1,0 +1,27 @@
+Categories:
+  - Graphics
+  - System
+License: MIT
+AuthorName: AltSquad
+WebSite: https://github.com/AltSquad/GlyphGallery
+SourceCode: https://github.com/AltSquad/GlyphGallery
+IssueTracker: https://github.com/AltSquad/GlyphGallery/issues
+Changelog: https://github.com/AltSquad/GlyphGallery/releases
+
+AutoName: Glyph Gallery
+
+RepoType: git
+Repo: https://github.com/AltSquad/GlyphGallery.git
+
+Builds:
+  - versionName: 3.2.8
+    versionCode: 25
+    commit: v3.2.8
+    subdir: app
+    gradle:
+      - yes
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+CurrentVersion: 3.2.8
+CurrentVersionCode: 25

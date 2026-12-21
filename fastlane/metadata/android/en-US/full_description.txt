@@ -1,0 +1,10 @@
+Glyph Gallery is an open-source Material 3 Expressive Android app for creating, browsing, and displaying Glyph Matrix designs on Nothing Phone (3) (25x25, 489 LEDs) and Nothing Phone (4a) Pro (13x13, 137 LEDs).
+
+Features:
+* Built-in clean-room OpenGlyphClient Binder transport with zero proprietary SDK AARs
+* Frame-by-frame LED matrix editor with tap toggle, brush, eraser, and onion skinning
+* Decentralized GitHub catalog (glyph-gallery-library, topic: glyph-gallery) with ETag caching
+* Optional GitHub Device Flow and fine-grained token sign-in (encrypted via Android Keystore)
+* 12 Glyph Toy slots, Always-on Glyph Toy picker support on Phone (4a) Pro, and live audio visualizer
+* Dynamic Monet colors, AMOLED dark theme, optional NDot headings, and Nothing OS compact switches
+* No ads, no trackers, no proprietary backend

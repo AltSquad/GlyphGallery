@@ -22,11 +22,11 @@
 1. Создайте GitHub OAuth App и включите **Device Flow**.
 2. Передайте `-PGITHUB_CLIENT_ID=<ваш_id>` при сборке **или** введите Client ID прямо в приложении (`Профиль -> OAuth Client ID`).
 
-## Подключение реального железа Nothing (опционально)
-Проект собирается из коробки без закрытых бинарников. Чтобы выводить кадры на реальный Nothing Phone (3) или (4a) Pro:
-1. Скачайте `glyph-matrix-sdk-2.0.aar` из `Nothing-Developer-Programme/GlyphMatrix-Developer-Kit`.
-2. Положите файл в `app/libs/`.
-3. Пересоберите проект — `GlyphMatrixBridge` автоматически обнаружит `com.nothing.ketchum.GlyphMatrixManager`.
+## Подключение реального железа Nothing (`OpenGlyphClient`)
+Проект собирается из коробки без проприетарных бинарников и AAR. Связь с системным сервисом `com.nothing.thirdparty/.GlyphService` реализована напрямую через открытый Binder-транспорт `OpenGlyphClient` (`app/src/main/java/app/altsquad/glyphgallery/openglyph/OpenGlyphClient.kt`).
 
 ## Сборка
-Workflow `.github/workflows/android-debug-build.yml` (JDK 17, Gradle 8.11.1, AGP 8.9.1, Kotlin 2.2.20, Compose BOM `2026.12.00`) собирает `GlyphGallery-debug-apk` без ключей подписи.
+Workflow `.github/workflows/android-debug-build.yml` (JDK 17, AGP 8.9.1, `compileSdk = 36`, Compose BOM `2025.09.00`, Material 3 `1.5.0-alpha11`) собирает подписанный APK при наличии секретов подписи и неподписанный release APK для F-Droid.
+
+## Лицензия
+Проект распространяется под лицензией [MIT](LICENSE).

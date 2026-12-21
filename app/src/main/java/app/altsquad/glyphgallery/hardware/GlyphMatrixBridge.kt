@@ -216,14 +216,15 @@ object GlyphMatrixBridge {
 
     fun openSystemToysManager(context: Context): Boolean {
         val candidates = listOf(
+            // Verified on Nothing OS 5 via dumpsys package com.nothing.thirdparty
+            Intent("com.nothing.glyph.TOYS_MANAGER").apply { setPackage(TOYS_PKG) },
+            Intent().apply { component = ComponentName(TOYS_PKG, "com.nothing.thirdparty.matrix.toys.preview.ToysPreviewActivity") },
+            Intent("com.nothing.glyph.TOYS_MANAGER"),
+            // Legacy Nothing OS 3/4 fallbacks
             Intent().apply { component = ComponentName(TOYS_PKG, TOYS_ACT) },
             Intent().apply { component = ComponentName("com.nothing.thirdparty", "com.nothing.thirdparty.matrix.toys.ToysManagerActivity") },
-            Intent().apply { component = ComponentName("com.nothing.settings", "com.nothing.settings.glyph.GlyphToyManagerActivity") },
-            Intent().apply { component = ComponentName("com.android.settings", "com.nothing.settings.glyphs.GlyphToysActivity") },
-            Intent().apply { component = ComponentName("com.android.settings", "com.android.settings.Settings\$GlyphSettingsActivity") },
             Intent("com.nothing.glyph.TOY_MANAGER"),
-            Intent("com.nothing.settings.GLYPH_INTERFACE"),
-            Intent("android.settings.GLYPH_SETTINGS")
+            Intent("com.nothing.settings.GLYPH_INTERFACE")
         )
         for (base in candidates) {
             val ok = runCatching {

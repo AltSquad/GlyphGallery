@@ -566,13 +566,26 @@ fun ProfileScreen(
         }
         item {
             SegmentedSettingRow(
-                index = 3, count = 5,
+                index = 3, count = 6,
                 title = "Шрифт заголовков NDot",
                 subtitle = "Точечный шрифт Nothing для заголовков",
                 trailing = {
                     ExpressiveSwitch(
                         checked = s.useNdotFont,
                         onCheckedChange = { v -> vm.updateSettings { it.copy(useNdotFont = v) } }
+                    )
+                }
+            )
+        }
+        item {
+            SegmentedSettingRow(
+                index = 4, count = 6,
+                title = "Тумблеры Nothing OS",
+                subtitle = "Контрастный стиль без иконок внутри",
+                trailing = {
+                    ExpressiveSwitch(
+                        checked = s.useNothingSwitches,
+                        onCheckedChange = { v -> vm.updateSettings { it.copy(useNothingSwitches = v) } }
                     )
                 }
             )
@@ -606,7 +619,7 @@ fun ProfileScreen(
         item {
             SegmentedSettingRow(
                 index = 0, count = 2,
-                title = if (hw?.ketchumSdkPresent == true) "Nothing Glyph SDK подключён" else "Режим симулятора (без проприетарного AAR)",
+                title = if (hw?.ketchumSdkPresent == true) "OpenGlyphClient активен" else "Режим симулятора",
                 subtitle = hw?.note ?: "Устройство не определено",
                 leadingIcon = { Icon(Icons.Rounded.DeveloperBoard, contentDescription = null) }
             )

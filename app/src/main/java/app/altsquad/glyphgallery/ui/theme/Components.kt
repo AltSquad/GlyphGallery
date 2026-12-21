@@ -31,6 +31,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -104,6 +107,43 @@ fun ExpressiveSwitch(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    if (LocalUseNothingSwitch.current) {
+        val trackColor by animateColorAsState(
+            targetValue = if (checked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceVariant,
+            label = "nothingTrack"
+        )
+        val borderColor by animateColorAsState(
+            targetValue = if (checked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
+            label = "nothingBorder"
+        )
+        val thumbOffset by animateDpAsState(
+            targetValue = if (checked) 23.dp else 3.dp,
+            animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
+            label = "nothingThumbOffset"
+        )
+        val thumbColor = MaterialTheme.colorScheme.surfaceContainerLowest
+        Box(
+            modifier = modifier
+                .size(width = 52.dp, height = 32.dp)
+                .clip(CircleShape)
+                .background(trackColor)
+                .border(1.dp, borderColor, CircleShape)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { onCheckedChange(!checked) },
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Box(
+                modifier = Modifier
+                    .offset(x = thumbOffset)
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(thumbColor)
+            )
+        }
+        return
+    }
     Switch(
         checked = checked,
         onCheckedChange = onCheckedChange,

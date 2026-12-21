@@ -30,7 +30,7 @@ import kotlin.math.roundToInt
 
 /**
  * Nothing OS Glyph Toy service.
- * Uses reflection against `com.nothing.ketchum.GlyphToy` constants (`MSG_GLYPH_TOY`,
+ * Uses pure Android Messenger/Bundle with OpenGlyphConstants (`MSG_GLYPH_TOY`,
  * `MSG_GLYPH_TOY_DATA`, `EVENT_AOD`, `EVENT_CHANGE`) and renders the active slot design
  * onto the physical rear matrix on both Phone (3) and Phone (4a) Pro (AOD-only).
  */

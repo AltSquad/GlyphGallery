@@ -54,7 +54,8 @@ class MainActivity : ComponentActivity() {
                 themeMode = state.settings.themeMode,
                 dynamicColors = state.settings.dynamicColors,
                 amoledDark = state.settings.amoledDark,
-                useNdotFont = state.settings.useNdotFont
+                useNdotFont = state.settings.useNdotFont,
+                useNothingSwitches = state.settings.useNothingSwitches
             ) {
                 GlyphGalleryRoot(state = state, vm = vm)
             }

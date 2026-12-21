@@ -21,6 +21,7 @@ import app.altsquad.glyphgallery.model.LevelBarStyle
 import app.altsquad.glyphgallery.model.TriggerType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -32,6 +33,12 @@ object GlyphActionManager {
     private val json = Json { ignoreUnknownKeys = true }
     private var registered = false
     private var lastVol = -1
+    private var levelJob: Job? = null
+    private var timerJob: Job? = null
+    @Volatile private var activeLevelTarget: Float = 0f
+    @Volatile private var displayedLevel: Float = 0f
+    @Volatile private var activeLevelConfig: LevelBarConfig = LevelBarConfig(LevelBarStyle.BOTTOM_UP, 255, 1600)
+    @Volatile private var activeLevelDeadlineMs: Long = 0L
 
     @Volatile
     var volumeBarConfig: LevelBarConfig = LevelBarConfig(LevelBarStyle.BOTTOM_UP, 255, 1600)
@@ -163,36 +170,47 @@ object GlyphActionManager {
     }
 
     fun showLevelBar(context: Context, level: Float, config: LevelBarConfig) {
-        scope.launch {
+        val app = context.applicationContext
+        val target = level.coerceIn(0f, 1f)
+        val holdMs = config.durationMs.toLong().coerceIn(700L, 5000L)
+        activeLevelTarget = target
+        activeLevelConfig = config
+        activeLevelDeadlineMs = System.currentTimeMillis() + holdMs
+        timerJob?.cancel()
+
+        // Reuse the single active loop so rapid volume presses glide smoothly without jitter
+        if (levelJob?.isActive == true) return
+        displayedLevel = target
+        levelJob = scope.launch {
             val device = GlyphMatrixBridge.detectDevice() ?: GlyphDevice.PHONE_4A_PRO
-            if (!GlyphMatrixBridge.connectAndWait(context, device)) return@launch
-            val target = level.coerceIn(0f, 1f)
-            val totalMs = config.durationMs.toLong().coerceIn(600L, 5000L)
-            val startMs = System.currentTimeMillis()
-            val rampMs = 360L
-            while (true) {
-                val elapsed = System.currentTimeMillis() - startMs
-                if (elapsed >= totalMs) break
-                val t = (elapsed.toFloat() / rampMs).coerceIn(0f, 1f)
-                // cubic ease-out fill animation
-                val eased = 1f - (1f - t) * (1f - t) * (1f - t)
-                val phase = elapsed / 1000f
+            if (!GlyphMatrixBridge.connectAndWait(app, device)) return@launch
+            var phase = 0f
+            while (System.currentTimeMillis() < activeLevelDeadlineMs) {
+                val cfg = activeLevelConfig
+                val diff = activeLevelTarget - displayedLevel
+                displayedLevel = if (kotlin.math.abs(diff) < 0.008f) activeLevelTarget else displayedLevel + diff * 0.45f
                 val frame = GlyphMatrixMask.renderLevelFrame(
                     device = device,
-                    level = target * eased,
-                    style = config.style,
-                    maxBrightness = config.maxBrightness,
+                    level = displayedLevel,
+                    style = cfg.style,
+                    maxBrightness = cfg.maxBrightness,
                     phase = phase
                 )
                 GlyphMatrixBridge.pushAppFrame(device, frame)
-                delay(50L)
+                phase += 0.06f
+                // Only animate continuously when style has wave/low-battery pulse, else sleep gently on steady level
+                val settled = kotlin.math.abs(activeLevelTarget - displayedLevel) < 0.008f
+                val isDynamic = cfg.style == LevelBarStyle.WAVE || (cfg.style == LevelBarStyle.BATTERY && displayedLevel < 0.2f)
+                delay(if (settled && !isDynamic) 90L else 48L)
             }
             GlyphMatrixBridge.turnOff()
         }
     }
 
     fun runTimerPreview(context: Context, seconds: Int, config: LevelBarConfig) {
-        scope.launch {
+        levelJob?.cancel()
+        timerJob?.cancel()
+        timerJob = scope.launch {
             val device = GlyphMatrixBridge.detectDevice() ?: GlyphDevice.PHONE_4A_PRO
             if (!GlyphMatrixBridge.connectAndWait(context, device)) return@launch
             val totalMs = (seconds.coerceIn(3, 60) * 1000L)

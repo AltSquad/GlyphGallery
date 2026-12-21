@@ -44,6 +44,7 @@ object GlyphAudioReactor {
     val mode: StateFlow<AudioCaptureMode> = _mode
 
     private val smoothBands = FloatArray(BAND_COUNT)
+    private val bandPeaks = FloatArray(BAND_COUNT) { 18f }
     private var smoothEnergy = 0f
     private var smoothBass = 0f
 
@@ -109,9 +110,12 @@ object GlyphAudioReactor {
                                 cnt++
                             }
                             val avg = if (cnt > 0) sum / cnt else 0f
-                            // Boost higher frequencies slightly since music rolls off above 2kHz
-                            val weight = 1f + (b.toFloat() / BAND_COUNT) * 1.45f
-                            val rawNorm = ((avg * weight) / 42f).coerceIn(0f, 1f)
+                            // Adaptive per-band auto-gain + perceptual tilt so bass does not skew left
+                            val weight = 1f + (b.toFloat() / BAND_COUNT) * 2.2f
+                            val weighted = avg * weight
+                            val peak = (bandPeaks[b] * 0.992f).coerceAtLeast(14f)
+                            bandPeaks[b] = if (weighted > peak) weighted else peak
+                            val rawNorm = (weighted / bandPeaks[b]).coerceIn(0f, 1f)
                             // Fast attack, smooth decay
                             val prev = smoothBands[b]
                             smoothBands[b] = if (rawNorm > prev) prev * 0.25f + rawNorm * 0.75f else prev * 0.72f + rawNorm * 0.28f
@@ -159,6 +163,7 @@ object GlyphAudioReactor {
         _energy.value = 0f
         _bass.value = 0f
         smoothBands.fill(0f)
+        bandPeaks.fill(18f)
         smoothEnergy = 0f
         smoothBass = 0f
         _bands.value = FloatArray(BAND_COUNT)

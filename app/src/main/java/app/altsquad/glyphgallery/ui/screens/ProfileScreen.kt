@@ -554,12 +554,25 @@ fun ProfileScreen(
         }
         item {
             SegmentedSettingRow(
-                index = 2, count = 4,
+                index = 2, count = 5,
                 title = "Чистый чёрный AMOLED",
                 trailing = {
                     ExpressiveSwitch(
                         checked = s.amoledDark,
                         onCheckedChange = { v -> vm.updateSettings { it.copy(amoledDark = v) } }
+                    )
+                }
+            )
+        }
+        item {
+            SegmentedSettingRow(
+                index = 3, count = 5,
+                title = "Шрифт заголовков NDot",
+                subtitle = "Точечный шрифт Nothing для заголовков",
+                trailing = {
+                    ExpressiveSwitch(
+                        checked = s.useNdotFont,
+                        onCheckedChange = { v -> vm.updateSettings { it.copy(useNdotFont = v) } }
                     )
                 }
             )

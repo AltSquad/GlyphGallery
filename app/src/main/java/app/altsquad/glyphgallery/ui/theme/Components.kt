@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
@@ -108,9 +109,11 @@ fun ExpressiveSwitch(
     modifier: Modifier = Modifier
 ) {
     if (LocalUseNothingSwitch.current) {
+        val bg = MaterialTheme.colorScheme.background
+        val isDark = (0.299f * bg.red + 0.587f * bg.green + 0.114f * bg.blue) < 0.5f
         val trackColor by animateColorAsState(
             targetValue = if (checked) MaterialTheme.colorScheme.onSurface
-            else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
             label = "nothingTrack"
         )
         val thumbOffset by animateDpAsState(
@@ -118,7 +121,11 @@ fun ExpressiveSwitch(
             animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
             label = "nothingThumbOffset"
         )
-        val thumbColor = MaterialTheme.colorScheme.surfaceContainerLowest
+        val thumbColor = if (isDark) {
+            lerp(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.colorScheme.primaryContainer, 0.35f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLowest
+        }
         Box(
             modifier = modifier
                 .size(width = 42.dp, height = 30.dp)
@@ -332,11 +339,22 @@ fun GlyphMatrixCanvas(
             }
     } else Modifier
 
+    val useMonetMatrix = LocalUseMonetMatrix.current
+    val resolvedDiscColor = if (useMonetMatrix && discColor == Color(0xFF0A0A0C)) {
+        lerp(MaterialTheme.colorScheme.surfaceContainerLowest, MaterialTheme.colorScheme.primaryContainer, 0.32f)
+    } else discColor
+    val resolvedLedColor = if (useMonetMatrix && ledColor == Color(0xFFF6F6F8)) {
+        lerp(MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.primary, 0.20f)
+    } else ledColor
+    val resolvedOffLedColor = if (useMonetMatrix && offLedColor == Color(0xFF232328)) {
+        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+    } else offLedColor
+
     Box(
         modifier = modifier
             .aspectRatio(1f)
             .clip(CircleShape)
-            .background(discColor)
+            .background(resolvedDiscColor)
             .then(interactiveModifier),
         contentAlignment = Alignment.Center
     ) {
@@ -362,13 +380,13 @@ fun GlyphMatrixCanvas(
                 if (bright == 0) {
                     if (onionBright > 30) {
                         drawCircle(
-                            color = ledColor.copy(alpha = 0.16f),
+                            color = resolvedLedColor.copy(alpha = 0.16f),
                             radius = radius,
                             center = Offset(cx, cy)
                         )
                     } else if (showOffLeds) {
                         drawCircle(
-                            color = offLedColor,
+                            color = resolvedOffLedColor,
                             radius = radius * 0.88f,
                             center = Offset(cx, cy)
                         )
@@ -377,13 +395,13 @@ fun GlyphMatrixCanvas(
                     val alpha = (bright / 255f).coerceIn(0.08f, 1f)
                     if (showGlow && bright > 110) {
                         drawCircle(
-                            color = ledColor.copy(alpha = alpha * 0.22f),
+                            color = resolvedLedColor.copy(alpha = alpha * 0.22f),
                             radius = radius * 1.48f,
                             center = Offset(cx, cy)
                         )
                     }
                     drawCircle(
-                        color = ledColor.copy(alpha = alpha),
+                        color = resolvedLedColor.copy(alpha = alpha),
                         radius = radius,
                         center = Offset(cx, cy)
                     )

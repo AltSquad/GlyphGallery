@@ -201,19 +201,25 @@ fun ExpressivePillTabs(
                 animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
                 label = "pillRadius"
             )
+            val horizontalPad = if (titles.size > 4) 2.dp else 6.dp
+            val labelStyle = if (titles.size > 4) {
+                MaterialTheme.typography.labelMedium
+            } else {
+                MaterialTheme.typography.labelLarge
+            }
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(radius.coerceAtLeast(0.dp)))
                     .background(bg)
                     .clickable { onSelect(idx) }
-                    .padding(vertical = 10.dp, horizontal = 6.dp),
+                    .padding(vertical = 10.dp, horizontal = horizontalPad),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = title,
                     color = fg,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = labelStyle,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

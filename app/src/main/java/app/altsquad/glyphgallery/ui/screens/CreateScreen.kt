@@ -98,7 +98,7 @@ fun CreateScreen(
             )
             Spacer(Modifier.height(10.dp))
             ExpressivePillTabs(
-                titles = listOf("Редактор", "Дизайны", "Паки", "Закладки"),
+                titles = listOf("Редактор", "Дизайны", "Паки", "Закладки", "Звук"),
                 selectedIndex = state.createSubTab,
                 onSelect = vm::selectCreateSubTab
             )
@@ -109,7 +109,8 @@ fun CreateScreen(
             0 -> EditorTab(state, vm)
             1 -> DraftsTab(state, vm)
             2 -> PacksTab(state, vm)
-            else -> BookmarksTab(state, vm)
+            3 -> BookmarksTab(state, vm)
+            else -> GenerativeScreen(settings = state.settings, onToast = vm::showToast)
         }
     }
 }

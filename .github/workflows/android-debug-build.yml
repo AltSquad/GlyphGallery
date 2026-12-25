@@ -43,6 +43,9 @@ jobs:
             echo "No KEYSTORE_BASE64 secret present; falling back to debug signing."
           fi
 
+      - name: Run Unit Tests
+        run: gradle :app:testDebugUnitTest --stacktrace
+
       - name: Build Signed Release APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}

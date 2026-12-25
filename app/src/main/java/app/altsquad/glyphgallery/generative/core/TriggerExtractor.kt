@@ -19,7 +19,7 @@ data class TriggerFrame(
  * - 100 ms debounce (`currentTimeMs - lastTriggerTimeMs < 100` skips the frame).
  * - Empty frames (`nonZeroCount == 0`) do NOT update `lastTriggerTimeMs` or `triggerIndex`.
  * - `rawVolume = ratio * 2.0 + 8.0` (stock FFmpeg range `(8.0, 10.0]`).
- * - `normalizedVolume = ratio` (PCM mixer and `normalize=0` FFmpeg range `(0.0, 1.0]`).
+ * - `normalizedVolume = 0.8 + 0.2 * ratio` (even PCM mixer and `normalize=0` FFmpeg range `(0.8, 1.0]`).
  */
 object TriggerExtractor {
 
@@ -46,7 +46,7 @@ object TriggerExtractor {
             if (nonZeroCount > 0) {
                 val ratio = nonZeroCount.toDouble() / columns.size.toDouble()
                 val rawVolume = ratio * 2.0 + 8.0
-                val normalizedVolume = ratio
+                val normalizedVolume = 0.8 + 0.2 * ratio
                 val character = seed[triggerIndex % seed.length].uppercaseChar()
                 triggers.add(
                     TriggerFrame(

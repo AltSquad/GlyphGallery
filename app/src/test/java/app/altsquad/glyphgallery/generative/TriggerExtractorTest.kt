@@ -31,12 +31,12 @@ class TriggerExtractorTest {
 
         assertEquals(0, triggers[0].timestampMs)
         assertEquals('A', triggers[0].character)
-        assertEquals(0.25, triggers[0].normalizedVolume, 1e-9)
+        assertEquals(0.85, triggers[0].normalizedVolume, 1e-9)
         assertEquals(8.5, triggers[0].rawVolume, 1e-9)
 
         assertEquals(116, triggers[1].timestampMs)
         assertEquals('B', triggers[1].character)
-        assertEquals(0.5, triggers[1].normalizedVolume, 1e-9)
+        assertEquals(0.90, triggers[1].normalizedVolume, 1e-9)
         assertEquals(9.0, triggers[1].rawVolume, 1e-9)
 
         assertEquals(216, triggers[2].timestampMs)

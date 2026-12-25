@@ -41,6 +41,10 @@ object GlyphGenerationDefaults {
 
     const val MIN_LEAD_IN_FRAMES = 2
     const val MAX_LEAD_IN_FRAMES = 12
+    const val CHEMICAL_MIN_LEAD_IN = 4
+    const val CHEMICAL_MAX_LEAD_IN = 10
+    const val DIODE_MIN_LEAD_IN = 2
+    const val DIODE_MAX_LEAD_IN = 6
     const val DEFAULT_RINGTONE_LEAD_IN = 6
     const val DEFAULT_NOTIFICATION_LEAD_IN = 3
     const val DEFAULT_DENSITY = 0.45f

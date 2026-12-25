@@ -136,7 +136,14 @@ class GenerativeViewModel(app: Application) : AndroidViewModel(app) {
         if (_uiState.value.engineId == engineId) return
         stopPreview()
         cachedPcmKey = ""
-        _uiState.update { it.copy(engineId = engineId, currentFrameIndex = 0) }
+        _uiState.update {
+            val leadIn = if (engineId == GlyphGenerationDefaults.ENGINE_SHARP) {
+                GlyphGenerationDefaults.DIODE_MIN_LEAD_IN + 1
+            } else {
+                GlyphGenerationDefaults.DEFAULT_RINGTONE_LEAD_IN
+            }.coerceAtMost(it.frameCount)
+            it.copy(engineId = engineId, leadInFrames = leadIn, currentFrameIndex = 0)
+        }
         regenerate()
     }
 

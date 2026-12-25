@@ -44,42 +44,66 @@ class GlyphRecipeAndSampleBankTest {
     }
 
     @Test
-    fun proceduralSynthCoversAll36KeysAndBothProfilesDiffer() {
-        val soft = ProceduralSampleSynth.synthesizeBank(engineId = 1, sampleRate = 16_000)
-        val sharp = ProceduralSampleSynth.synthesizeBank(engineId = 2, sampleRate = 16_000)
-        assertEquals(36, soft.size)
-        assertEquals(36, sharp.size)
+    fun proceduralSynthMatchesProfileDurationContractsAndCoversAll36Keys() {
+        val sampleRate = 16_000
+        val chemical = ProceduralSampleSynth.synthesizeBank(engineId = 1, sampleRate = sampleRate)
+        val diode = ProceduralSampleSynth.synthesizeBank(engineId = 2, sampleRate = sampleRate)
+        assertEquals(36, chemical.size)
+        assertEquals(36, diode.size)
 
+        var chemMinMs = Double.MAX_VALUE
+        var chemMaxMs = 0.0
         for (key in SeedGenerator.BASE36) {
-            val a = soft.getValue(key)
-            val b = sharp.getValue(key)
-            assertTrue("Soft sample '$key' must be non-empty", a.isNotEmpty())
-            assertTrue("Sharp sample '$key' must be non-empty", b.isNotEmpty())
-            assertTrue("Soft sample '$key' must be audible", a.maxOf { abs(it) } > 0.05f)
-            assertTrue("Sharp sample '$key' must be audible", b.maxOf { abs(it) } > 0.05f)
+            val a = chemical.getValue(key)
+            val b = diode.getValue(key)
+            val chemMs = a.size * 1000.0 / sampleRate
+            val diodeMs = b.size * 1000.0 / sampleRate
+            chemMinMs = minOf(chemMinMs, chemMs)
+            chemMaxMs = maxOf(chemMaxMs, chemMs)
+
+            assertTrue("Chemical '$key' duration $chemMs ms must be in 220..750 ms", chemMs in 219.0..751.0)
+            assertTrue("Chemical '$key' must be audible", a.maxOf { abs(it) } > 0.05f)
+            assertTrue("Diode '$key' must be audible", b.maxOf { abs(it) } > 0.05f)
             assertFalse("Profiles 1 and 2 must differ for '$key'", a.contentEquals(b))
+
+            when (key) {
+                in ProceduralSampleSynth.DIODE_SHORT_KEYS ->
+                    assertTrue("Diode short '$key' duration $diodeMs ms must be in 30..120 ms", diodeMs in 29.0..121.0)
+                in ProceduralSampleSynth.DIODE_LONG_KEYS ->
+                    assertTrue("Diode long '$key' duration $diodeMs ms must be in 450..600 ms", diodeMs in 449.0..601.0)
+                else ->
+                    assertTrue("Diode medium '$key' duration $diodeMs ms must be in 180..320 ms", diodeMs in 179.0..321.0)
+            }
         }
-        assertFalse("Keys '0' and 'A' must differ", soft.getValue('0').contentEquals(soft.getValue('A')))
+        assertEquals(7, ProceduralSampleSynth.DIODE_SHORT_KEYS.size)
+        assertEquals(2, ProceduralSampleSynth.DIODE_LONG_KEYS.size)
+        assertTrue("Chemical duration spread should be ~1:3.3, got ${chemMaxMs / chemMinMs}", chemMaxMs / chemMinMs >= 3.0)
+        assertFalse("Keys '0' and 'A' must differ", chemical.getValue('0').contentEquals(chemical.getValue('A')))
     }
 
     @Test
-    fun audioMixerPadsShortTracksDoesNotClipAndWritesValidWavHeader() {
-        val bank = ProceduralSampleSynth.synthesizeBank(engineId = 1, sampleRate = 16_000)
+    fun audioMixerAppliesDelayTailPadsShortTracksAndDoesNotClip() {
+        val sampleRate = 16_000
+        val shortImpulse = FloatArray(800) { i -> if (i < 400) 0.8f else 0.0f } // 50 ms impulse
         val triggers = listOf(
-            TriggerFrame(timestampMs = 0, character = 'A', rawVolume = 10.0, normalizedVolume = 1.0),
-            TriggerFrame(timestampMs = 200, character = 'B', rawVolume = 10.0, normalizedVolume = 1.0)
+            TriggerFrame(timestampMs = 0, character = 'A', rawVolume = 10.0, normalizedVolume = 1.0)
         )
         val mixed = AudioMixer.mix(
             triggers = triggers,
-            sampleRate = 16_000,
+            sampleRate = sampleRate,
             minDurationMs = 1010,
             padShortToMinDuration = true,
-            sampleProvider = { bank[it] }
+            applyReverbTail = true,
+            sampleProvider = { shortImpulse }
         )
-        assertTrue(mixed.size >= (16_000 * 1010) / 1000)
+        assertTrue(mixed.size >= (sampleRate * 1010) / 1000)
         assertTrue(mixed.all { it in -1f..1f })
 
-        val wav = AudioMixer.encodeWavBytes(mixed, sampleRate = 16_000)
+        // Verify wet delay tap energy exists well after the 50 ms dry impulse ended (~115 ms -> sample 1840).
+        val tailEnergy = mixed.slice(1750..2400).maxOf { abs(it) }
+        assertTrue("Expected audible delay/reverb tail after dry impulse, got $tailEnergy", tailEnergy > 0.02f)
+
+        val wav = AudioMixer.encodeWavBytes(mixed, sampleRate = sampleRate)
         assertEquals('R'.code.toByte(), wav[0])
         assertEquals('I'.code.toByte(), wav[1])
         assertEquals('F'.code.toByte(), wav[2])

@@ -176,7 +176,7 @@ class SampleBank(
             return decodeWithMediaCodec(context, uri, targetSampleRate)
         }
 
-        private fun parseWav(bytes: ByteArray): Pair<FloatArray, Int>? {
+        internal fun parseWav(bytes: ByteArray): Pair<FloatArray, Int>? {
             if (bytes.size < 44) return null
             if (!matchesAscii(bytes, 0, "RIFF") || !matchesAscii(bytes, 8, "WAVE")) return null
 
@@ -237,7 +237,7 @@ class SampleBank(
             return out to srcRate
         }
 
-        private fun parseAiff(bytes: ByteArray): Pair<FloatArray, Int>? {
+        internal fun parseAiff(bytes: ByteArray): Pair<FloatArray, Int>? {
             if (bytes.size < 54) return null
             if (!matchesAscii(bytes, 0, "FORM") || !matchesAscii(bytes, 8, "AIFF")) return null
 
@@ -261,12 +261,17 @@ class SampleBank(
                     matchesAscii(bytes, offset, "SSND") && chunkSize >= 8 && payload + 8 <= bytes.size -> {
                         val soundOffset = readIntBE(bytes, payload)
                         if (soundOffset < 0) return null
-                        ssndOffset = payload + 8 + soundOffset
-                        ssndDataSize = (chunkSize - 8 - soundOffset).coerceAtMost(bytes.size - ssndOffset)
+                        val start = payload + 8 + soundOffset
+                        if (start > bytes.size) return null
+                        ssndOffset = start
+                        ssndDataSize = (chunkSize - 8 - soundOffset).coerceAtLeast(0).coerceAtMost(bytes.size - start)
                     }
+                    // Other chunks (COMT, CHAN, NAME, MARK, etc.) are intentionally skipped cleanly.
                 }
-                val padded = chunkSize + (chunkSize and 1)
-                offset = payload + padded
+                val padded = chunkSize.toLong() + (chunkSize and 1).toLong()
+                val nextOffset = payload.toLong() + padded
+                if (nextOffset <= offset.toLong() || nextOffset > bytes.size.toLong()) break
+                offset = nextOffset.toInt()
             }
 
             if (ssndOffset < 0 || ssndDataSize <= 0 || channels <= 0 || srcRate <= 0) return null
@@ -415,17 +420,26 @@ class SampleBank(
             }
         }
 
-        private fun resampleLinear(input: FloatArray, srcRate: Int, dstRate: Int): FloatArray {
+        internal fun resampleLinear(input: FloatArray, srcRate: Int, dstRate: Int): FloatArray {
             if (input.isEmpty() || srcRate <= 0 || srcRate == dstRate) return input
             val ratio = srcRate.toDouble() / dstRate.toDouble()
             val outSize = (input.size / ratio).roundToInt().coerceAtLeast(1)
             val out = FloatArray(outSize)
+            val isDownsampling = ratio > 1.25
             for (i in 0 until outSize) {
                 val srcPos = i * ratio
-                val lo = srcPos.toInt().coerceIn(0, input.lastIndex)
-                val hi = (lo + 1).coerceAtMost(input.lastIndex)
-                val frac = (srcPos - lo).toFloat()
-                out[i] = input[lo] * (1f - frac) + input[hi] * frac
+                if (isDownsampling) {
+                    val start = srcPos.toInt().coerceIn(0, input.lastIndex)
+                    val end = ((i + 1) * ratio).toInt().coerceIn(start + 1, input.size)
+                    var sum = 0f
+                    for (k in start until end) sum += input[k]
+                    out[i] = sum / (end - start).toFloat()
+                } else {
+                    val lo = srcPos.toInt().coerceIn(0, input.lastIndex)
+                    val hi = (lo + 1).coerceAtMost(input.lastIndex)
+                    val frac = (srcPos - lo).toFloat()
+                    out[i] = input[lo] * (1f - frac) + input[hi] * frac
+                }
             }
             return out
         }

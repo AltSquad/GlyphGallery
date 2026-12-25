@@ -425,7 +425,7 @@ private object SimpleGifDecoder {
                                     val srcOff = row * iw
                                     val dstOff = line * iw
                                     for (col in 0 until clampedW) {
-                                        val cIdx = indices[srcOff + col] and 0xFF
+                                        val cIdx = indices[srcOff + col].toInt() and 0xFF
                                         patch[dstOff + col] = if (transparency && cIdx == transIndex) {
                                             existing[dstOff + col]
                                         } else if (cIdx in colorTable.indices) {

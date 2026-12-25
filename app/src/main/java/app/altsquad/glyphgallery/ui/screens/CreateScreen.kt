@@ -1,5 +1,7 @@
 package app.altsquad.glyphgallery.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -31,6 +33,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Flip
 import androidx.compose.material.icons.rounded.FormatColorFill
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.PermMedia
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Redo
@@ -62,6 +65,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import app.altsquad.glyphgallery.model.GlyphDesign
 import app.altsquad.glyphgallery.model.GlyphDevice
 import app.altsquad.glyphgallery.ui.theme.ExpressivePillTabs
 import app.altsquad.glyphgallery.ui.theme.GlyphMatrixCanvas
@@ -116,6 +120,13 @@ private fun EditorTab(state: GlyphUiState, vm: GlyphViewModel) {
     val editor = state.editor
     var showTextDialog by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
+    val mediaPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            vm.importMedia(uri)
+        }
+    }
 
     val onion = if (editor.onionSkin && !editor.isPlaying && editor.currentFrameIndex > 0) {
         editor.frames.getOrNull(editor.currentFrameIndex - 1)
@@ -401,6 +412,16 @@ private fun EditorTab(state: GlyphUiState, vm: GlyphViewModel) {
                     Text("Импорт JSON")
                 }
             }
+            Spacer(Modifier.height(6.dp))
+            FilledTonalButton(
+                onClick = { mediaPickerLauncher.launch(arrayOf("image/*", "video/*")) },
+                enabled = !state.isImportingMedia,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.PermMedia, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (state.isImportingMedia) "Конвертация медиа..." else "Импорт фото / GIF / видео")
+            }
         }
     }
 
@@ -458,6 +479,8 @@ private fun EditorTab(state: GlyphUiState, vm: GlyphViewModel) {
 
 @Composable
 private fun DraftsTab(state: GlyphUiState, vm: GlyphViewModel) {
+    var pendingDelete by remember { mutableStateOf<GlyphDesign?>(null) }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
@@ -500,7 +523,7 @@ private fun DraftsTab(state: GlyphUiState, vm: GlyphViewModel) {
                             IconButton(onClick = { vm.publishDesignToGitHub(draft) }, enabled = !state.isPublishing) {
                                 Icon(Icons.Rounded.CloudUpload, contentDescription = "Опубликовать на GitHub")
                             }
-                            IconButton(onClick = { vm.deleteDraft(draft.id) }) {
+                            IconButton(onClick = { pendingDelete = draft }) {
                                 Icon(Icons.Rounded.Delete, contentDescription = "Удалить")
                             }
                         }
@@ -509,6 +532,23 @@ private fun DraftsTab(state: GlyphUiState, vm: GlyphViewModel) {
                 )
             }
         }
+    }
+
+    pendingDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Удалить черновик?") },
+            text = { Text("Черновик «${target.title}» будет удалён с устройства.") },
+            confirmButton = {
+                Button(onClick = {
+                    vm.deleteDraft(target.id)
+                    pendingDelete = null
+                }) { Text("Удалить") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text("Отмена") }
+            }
+        )
     }
 }
 

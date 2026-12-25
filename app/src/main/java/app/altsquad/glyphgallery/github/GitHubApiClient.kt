@@ -399,6 +399,82 @@ class GitHubApiClient {
         }
     }
 
+    suspend fun deleteDesign(
+        token: String,
+        login: String,
+        design: GlyphDesign
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val repoName = GitHubLibrarySpec.REPO_NAME
+            val prefix = "gh:"
+            val slug = if (design.id.startsWith(prefix)) {
+                val parts = design.id.split(":", limit = 3)
+                if (parts.size == 3 && parts[2].isNotBlank()) parts[2]
+                else GitHubLibrarySpec.toSafeSlug(design.title, design.id)
+            } else {
+                GitHubLibrarySpec.toSafeSlug(design.title, design.id)
+            }
+            require(GitHubLibrarySpec.isSafeSlug(slug)) { "Некорректный идентификатор дизайна: $slug" }
+
+            val path = "${GitHubLibrarySpec.GLYPHS_DIR}/$slug.json"
+            deleteFileContent(
+                token = token,
+                login = login,
+                repoName = repoName,
+                path = path,
+                message = "Delete glyph: $slug"
+            ).getOrThrow()
+
+            // Remove deleted entry from manifest.json if present
+            val (oldManifestRaw, manifestSha) = getFileContentWithSha(token, login, repoName, GitHubLibrarySpec.MANIFEST_FILE)
+            if (oldManifestRaw != null && !manifestSha.isNullOrBlank()) {
+                val oldManifest = runCatching { json.decodeFromString<LibraryManifest>(oldManifestRaw) }.getOrNull()
+                if (oldManifest != null) {
+                    val filtered = oldManifest.items.filterNot { it.id == slug || it.path == path }
+                    if (filtered.size != oldManifest.items.size) {
+                        val updatedManifest = oldManifest.copy(
+                            schema = GitHubLibrarySpec.SCHEMA_VERSION,
+                            author = "@$login",
+                            updatedAtMs = System.currentTimeMillis(),
+                            items = filtered
+                        )
+                        putFileContent(
+                            token = token,
+                            login = login,
+                            repoName = repoName,
+                            path = GitHubLibrarySpec.MANIFEST_FILE,
+                            content = json.encodeToString(updatedManifest),
+                            message = "Remove $slug from manifest",
+                            existingSha = manifestSha
+                        ).getOrThrow()
+                    }
+                }
+            }
+            slug
+        }
+    }
+
+    private fun deleteFileContent(
+        token: String,
+        login: String,
+        repoName: String,
+        path: String,
+        message: String,
+        existingSha: String? = null
+    ): Result<Unit> = runCatching {
+        val sha = existingSha ?: getFileContentWithSha(token, login, repoName, path).second
+        if (sha.isNullOrBlank()) return@runCatching
+        val url = "https://api.github.com/repos/$login/$repoName/contents/$path"
+        val payload = buildJsonObject {
+            put("message", message)
+            put("sha", sha)
+        }.toString().toRequestBody(JSON_MEDIA)
+        http.newCall(apiRequest(url, token).delete(payload).build()).execute().use { resp ->
+            updateRateLimit(resp.headers)
+            check(resp.isSuccessful || resp.code == 404) { "Не удалось удалить $path (HTTP ${resp.code})" }
+        }
+    }
+
     private fun getFileContentWithSha(
         token: String,
         login: String,

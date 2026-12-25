@@ -1,6 +1,7 @@
 package app.altsquad.glyphgallery.viewmodel
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.altsquad.glyphgallery.BuildConfig
@@ -15,6 +16,7 @@ import app.altsquad.glyphgallery.github.GitHubRepoSummary
 import app.altsquad.glyphgallery.github.GitHubTokenStore
 import app.altsquad.glyphgallery.hardware.GlyphMatrixBridge
 import app.altsquad.glyphgallery.hardware.HardwareStatus
+import app.altsquad.glyphgallery.media.MediaGlyphConverter
 import app.altsquad.glyphgallery.model.AlertMode
 import app.altsquad.glyphgallery.model.AlertRule
 import app.altsquad.glyphgallery.model.AppSettings
@@ -85,6 +87,8 @@ data class GlyphUiState(
     val githubRateLimit: GitHubRateLimit = GitHubRateLimit(),
     val isSyncingGitHub: Boolean = false,
     val isPublishing: Boolean = false,
+    val isDeleting: Boolean = false,
+    val isImportingMedia: Boolean = false,
     val blockedAuthors: Set<String> = emptySet(),
     val catalog: List<GlyphDesign> = emptyList(),
     val drafts: List<GlyphDesign> = emptyList(),
@@ -116,6 +120,14 @@ data class GlyphUiState(
 
     fun findDesign(id: String?): GlyphDesign? =
         if (id == null) null else (drafts + catalog).firstOrNull { it.id == id }
+
+    fun canDeleteDesign(design: GlyphDesign): Boolean {
+        if (design.isLocalDraft) return true
+        val login = githubAuth.user?.login ?: return false
+        return githubAuth.isSignedIn &&
+            design.id.startsWith("gh:") &&
+            design.author.equals("@$login", ignoreCase = true)
+    }
 }
 
 class GlyphViewModel(app: Application) : AndroidViewModel(app) {
@@ -730,8 +742,104 @@ class GlyphViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteDraft(id: String) {
-        _uiState.update { s -> s.copy(drafts = s.drafts.filterNot { it.id == id }) }
+        _uiState.update { s ->
+            s.copy(
+                drafts = s.drafts.filterNot { it.id == id },
+                bookmarkedIds = s.bookmarkedIds - id,
+                likedIds = s.likedIds - id,
+                detailDesignId = if (s.detailDesignId == id) null else s.detailDesignId,
+                editor = if (s.editor.editingDesignId == id) s.editor.copy(editingDesignId = null) else s.editor,
+                toastMessage = "Черновик удалён"
+            )
+        }
         persist()
+    }
+
+    fun deletePublishedDesign(design: GlyphDesign) {
+        val token = tokenStore.getToken()
+        val user = _uiState.value.githubAuth.user
+        if (token.isNullOrBlank() || user == null) {
+            _uiState.update { it.copy(activeTab = MainTab.PROFILE, toastMessage = "Сначала войдите через GitHub") }
+            return
+        }
+        if (!design.author.equals("@${user.login}", ignoreCase = true)) {
+            showToast("Можно удалять только свои опубликованные работы")
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isDeleting = true) }
+            githubApi.deleteDesign(token, user.login, design)
+                .onSuccess {
+                    val remaining = repository.removeById(design.id)
+                    _uiState.update { s ->
+                        s.copy(
+                            isDeleting = false,
+                            catalog = remaining,
+                            bookmarkedIds = s.bookmarkedIds - design.id,
+                            likedIds = s.likedIds - design.id,
+                            detailDesignId = if (s.detailDesignId == design.id) null else s.detailDesignId,
+                            githubRateLimit = githubApi.lastRateLimit,
+                            toastMessage = "Удалено из ${user.login}/${GitHubLibrarySpec.REPO_NAME}"
+                        )
+                    }
+                    persist()
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isDeleting = false,
+                            githubRateLimit = githubApi.lastRateLimit,
+                            toastMessage = err.message ?: "Не удалось удалить работу"
+                        )
+                    }
+                }
+        }
+    }
+
+    fun deleteDesign(design: GlyphDesign) {
+        if (design.isLocalDraft) deleteDraft(design.id)
+        else deletePublishedDesign(design)
+    }
+
+    fun importMedia(uri: Uri) {
+        if (_uiState.value.isImportingMedia) return
+        val device = _uiState.value.editor.device
+        viewModelScope.launch {
+            _uiState.update { it.copy(isImportingMedia = true) }
+            MediaGlyphConverter.importMedia(getApplication(), uri, device)
+                .onSuccess { media ->
+                    _uiState.update { s ->
+                        val e = s.editor
+                        val nextTitle = if (e.title.isBlank() || e.title == "Новый дизайн") {
+                            media.title
+                        } else {
+                            e.title
+                        }
+                        s.copy(
+                            isImportingMedia = false,
+                            activeTab = MainTab.CREATE,
+                            createSubTab = 0,
+                            editor = e.copy(
+                                title = nextTitle,
+                                frames = media.frames,
+                                currentFrameIndex = 0,
+                                isPlaying = media.frames.size > 1,
+                                undoStack = (e.undoStack + listOf(e.frames)).takeLast(25),
+                                redoStack = emptyList()
+                            ),
+                            toastMessage = "Импортировано (${media.sourceType}): ${media.frames.size} кадр."
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isImportingMedia = false,
+                            toastMessage = "Ошибка импорта медиа: ${err.message ?: "неподдерживаемый файл"}"
+                        )
+                    }
+                }
+        }
     }
 
     fun exportDesignJson(design: GlyphDesign): String = store.exportOpenJson(design)

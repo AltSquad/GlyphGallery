@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -449,6 +450,8 @@ fun DesignDetailSheet(
     var previewDevice by remember(design.id) { mutableStateOf(design.device) }
     var showSlotPicker by remember { mutableStateOf(false) }
     var showPackPicker by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+    val canDelete = state.canDeleteDesign(design)
 
     val previewFrames = remember(design, previewDevice) {
         if (previewDevice == design.device) design.frames
@@ -568,7 +571,29 @@ fun DesignDetailSheet(
                     Text("Экспорт JSON")
                 }
             }
-            if (design.author != "@local") {
+            if (canDelete) {
+                Spacer(Modifier.height(6.dp))
+                TextButton(
+                    onClick = { showDeleteConfirm = true },
+                    enabled = !state.isDeleting
+                ) {
+                    Icon(
+                        Icons.Rounded.Delete,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = when {
+                            state.isDeleting -> "Удаление..."
+                            design.isLocalDraft -> "Удалить черновик"
+                            else -> "Удалить работу"
+                        },
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            } else if (design.author != "@local") {
                 Spacer(Modifier.height(6.dp))
                 TextButton(onClick = { vm.blockAuthor(design.author) }) {
                     Icon(Icons.Rounded.Block, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -611,6 +636,31 @@ fun DesignDetailSheet(
             },
             confirmButton = {
                 TextButton(onClick = { showSlotPicker = false }) { Text("Закрыть") }
+            }
+        )
+    }
+
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text(if (design.isLocalDraft) "Удалить черновик?" else "Удалить работу?") },
+            text = {
+                Text(
+                    if (design.isLocalDraft) {
+                        "Черновик «${design.title}» будет удалён с устройства."
+                    } else {
+                        "Работа «${design.title}» будет удалена из вашего репозитория GitHub и локального кэша."
+                    }
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    showDeleteConfirm = false
+                    vm.deleteDesign(design)
+                }) { Text("Удалить") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) { Text("Отмена") }
             }
         )
     }
@@ -719,6 +769,18 @@ fun AuthorProfileDialog(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(work.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                                 Text(work.device.shortName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (state.canDeleteDesign(work)) {
+                                IconButton(
+                                    onClick = { vm.deleteDesign(work) },
+                                    enabled = !state.isDeleting
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Delete,
+                                        contentDescription = "Удалить",
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                }
                             }
                         }
                     }

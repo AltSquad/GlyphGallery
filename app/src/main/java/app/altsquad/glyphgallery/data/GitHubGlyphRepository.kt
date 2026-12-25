@@ -50,6 +50,22 @@ class GitHubGlyphRepository(
         return merged
     }
 
+    fun removeById(id: String): List<GlyphDesign> {
+        val prev = loadCache()
+        val starsByAuthor = prev.repos.associate { "@${it.owner}".lowercase() to it.stars }
+        val slug = id.substringAfterLast(':', "")
+        val nextEtags = if (slug.isNotBlank()) {
+            prev.fileEtags.filterKeys { !it.contains("/glyphs/$slug.json") }
+        } else {
+            prev.fileEtags
+        }
+        val remaining = prev.designs
+            .filterNot { it.id == id }
+            .sortedByDescending { starsByAuthor[it.author.lowercase()] ?: 0 }
+        saveCache(prev.copy(designs = remaining, fileEtags = nextEtags, lastSyncMs = System.currentTimeMillis()))
+        return remaining
+    }
+
     override suspend fun loadCatalog(): List<GlyphDesign> {
         val cache = loadCache()
         val starsByAuthor = cache.repos.associate { "@${it.owner}".lowercase() to it.stars }
@@ -83,7 +99,13 @@ class GitHubGlyphRepository(
             fileEtags = nextEtags
             collected.addAll(repoDesigns)
         }
-        val mergedRemote = (collected + prev.designs).distinctBy { it.id }.take(500)
+        val fetchedOwners = reposToFetch.map { "@${it.owner}".lowercase() }.toSet()
+        val keptFromOtherRepos = if (searchRes is SearchResult.Err) {
+            prev.designs.filterNot { it.author.lowercase() in fetchedOwners }
+        } else {
+            emptyList()
+        }
+        val mergedRemote = (collected + keptFromOtherRepos).distinctBy { it.id }.take(500)
         val starsByAuthor = reposToFetch.associate { "@${it.owner}".lowercase() to it.stars }
         val sorted = mergedRemote.sortedByDescending { starsByAuthor[it.author.lowercase()] ?: 0 }
         saveCache(

@@ -18,13 +18,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Casino
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -41,6 +45,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -50,10 +57,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.altsquad.glyphgallery.generative.core.GenerationMode
 import app.altsquad.glyphgallery.generative.core.GlyphGenerationDefaults
+import app.altsquad.glyphgallery.model.AlertRule
 import app.altsquad.glyphgallery.model.AppSettings
+import app.altsquad.glyphgallery.model.GlyphDesign
 import app.altsquad.glyphgallery.model.GlyphDevice
+import app.altsquad.glyphgallery.model.TriggerRule
+import app.altsquad.glyphgallery.ui.theme.ExpressiveSwitch
 import app.altsquad.glyphgallery.ui.theme.GlyphMatrixCanvas
+import app.altsquad.glyphgallery.ui.theme.SectionLabel
 import app.altsquad.glyphgallery.ui.theme.SegmentedCard
+import app.altsquad.glyphgallery.ui.theme.SegmentedSettingRow
 import app.altsquad.glyphgallery.viewmodel.GenerativeViewModel
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -61,11 +74,17 @@ import kotlin.math.roundToInt
 @Composable
 fun GenerativeScreen(
     settings: AppSettings,
+    alertRules: List<AlertRule> = emptyList(),
+    triggerRules: List<TriggerRule> = emptyList(),
+    onAssignAlert: (id: String, recipeQuery: String?, playAudio: Boolean) -> Unit = { _, _, _ -> },
+    onAssignTrigger: (id: String, recipeQuery: String?, playAudio: Boolean) -> Unit = { _, _, _ -> },
+    onSaveDraft: (GlyphDesign) -> Unit = {},
     onToast: (String) -> Unit,
     genVm: GenerativeViewModel = viewModel()
 ) {
     val context = LocalContext.current
     val state by genVm.uiState.collectAsState()
+    var showAssignDialog by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         onDispose { genVm.stopPreview() }
@@ -104,7 +123,7 @@ fun GenerativeScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Preview Card synced with AudioTrack playback head
+        // Preview Card synced with AudioTrack or imported NothingOS .ogg playback
         item {
             Surface(
                 shape = RoundedCornerShape(28.dp),
@@ -149,12 +168,12 @@ fun GenerativeScreen(
                             enabled = state.seed.isNotBlank() && !state.isBusy
                         ) {
                             Icon(
-                                if (state.isPlaying) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                                if (state.isPlaying && state.playingBundleTrackId == null) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(4.dp))
-                            Text(if (state.isPlaying) "Стоп" else "Играть")
+                            Text(if (state.isPlaying && state.playingBundleTrackId == null) "Стоп" else "Играть")
                         }
                     }
                 }
@@ -249,9 +268,14 @@ fun GenerativeScreen(
                                 text = if (bankStatus.customFolderName != null) {
                                     "Пак: ${bankStatus.customFolderName} (${bankStatus.customSampleCount}/36)"
                                 } else {
-                                    "Встроенный процедурный банк (36/36)"
+                                    "Встроенный банк (36/36)"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "Поддерживает сэмплы 0–9/A–Z и папки NTGenerate*",
+                                style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -267,6 +291,60 @@ fun GenerativeScreen(
                                 Text("Папка")
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        // Imported NothingOS bundle browser (NTGenerateRingtone / NTGenerateNotification)
+        state.importedBundle?.let { bundle ->
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SectionLabel("Папка ${bundle.folderName} (${bundle.tracks.size})")
+                    IconButton(onClick = genVm::clearImportedBundle) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Закрыть список")
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    bundle.tracks.forEachIndexed { idx, track ->
+                        val isTrackPlaying = state.playingBundleTrackId == track.id
+                        val badges = buildList {
+                            if (track.audioUri != null) add("OGG")
+                            if (track.glyphCsvUri != null) add("CSV")
+                            if (track.hasVibrFile) add("вибро")
+                        }.joinToString(" · ")
+                        SegmentedSettingRow(
+                            index = idx,
+                            count = bundle.tracks.size,
+                            title = track.baseName,
+                            subtitle = badges.ifEmpty { "файл" },
+                            trailing = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(onClick = { genVm.toggleBundleTrackPreview(track, onToast) }) {
+                                        Icon(
+                                            if (isTrackPlaying) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                                            contentDescription = "Воспроизвести"
+                                        )
+                                    }
+                                    if (track.glyphCsvUri != null) {
+                                        IconButton(onClick = {
+                                            genVm.saveBundleTrackToDrafts(
+                                                track = track,
+                                                targetDevice = settings.targetDevice,
+                                                onSaveDraft = onSaveDraft,
+                                                onToast = onToast
+                                            )
+                                        }) {
+                                            Icon(Icons.Rounded.Save, contentDescription = "Сохранить в Дизайны")
+                                        }
+                                    }
+                                }
+                            }
+                        )
                     }
                 }
             }
@@ -299,8 +377,20 @@ fun GenerativeScreen(
             }
         }
 
-        // Exports & Recipe
+        // Exports, Assign to Alerts/Triggers & Recipe
         item {
+            if (alertRules.isNotEmpty() || triggerRules.isNotEmpty()) {
+                FilledTonalButton(
+                    onClick = { showAssignDialog = true },
+                    enabled = state.seed.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.NotificationsActive, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Назначить в Алерты / Триггеры")
+                }
+                Spacer(Modifier.height(6.dp))
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -366,5 +456,69 @@ fun GenerativeScreen(
                 }
             }
         }
+    }
+
+    if (showAssignDialog) {
+        var playAudio by remember { mutableStateOf(true) }
+        val query = genVm.buildRecipeQuery()
+        AlertDialog(
+            onDismissRequest = { showAssignDialog = false },
+            title = { Text("Назначить рецепт (${state.seed})") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Воспроизводить звук", style = MaterialTheme.typography.bodyMedium)
+                        ExpressiveSwitch(checked = playAudio, onCheckedChange = { playAudio = it })
+                    }
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(280.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (alertRules.isNotEmpty()) {
+                            item { SectionLabel("Алерты") }
+                            items(alertRules.size) { idx ->
+                                val r = alertRules[idx]
+                                SegmentedSettingRow(
+                                    index = idx,
+                                    count = alertRules.size,
+                                    title = r.name,
+                                    subtitle = r.packageFilter,
+                                    onClick = {
+                                        onAssignAlert(r.id, query, playAudio)
+                                        showAssignDialog = false
+                                    }
+                                )
+                            }
+                        }
+                        if (triggerRules.isNotEmpty()) {
+                            item { SectionLabel("Триггеры") }
+                            items(triggerRules.size) { idx ->
+                                val t = triggerRules[idx]
+                                SegmentedSettingRow(
+                                    index = idx,
+                                    count = triggerRules.size,
+                                    title = t.type.title,
+                                    subtitle = t.type.subtitle,
+                                    onClick = {
+                                        onAssignTrigger(t.id, query, playAudio)
+                                        showAssignDialog = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showAssignDialog = false }) { Text("Закрыть") }
+            }
+        )
     }
 }

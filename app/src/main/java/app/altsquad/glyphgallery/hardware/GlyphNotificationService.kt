@@ -6,6 +6,7 @@ import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import app.altsquad.glyphgallery.data.LocalGlyphStore
+import app.altsquad.glyphgallery.generative.audio.GenerativePlayer
 import app.altsquad.glyphgallery.github.GitHubCatalogCache
 import app.altsquad.glyphgallery.model.GlyphDevice
 import app.altsquad.glyphgallery.model.GlyphMatrixMask
@@ -35,6 +36,17 @@ class GlyphNotificationService : NotificationListenerService() {
                 (r.packageFilter.isBlank() || r.packageFilter.equals(pkg, ignoreCase = true)) &&
                 (r.keyword.isBlank() || text.contains(r.keyword, ignoreCase = true))
         } ?: return
+
+        val recipeQuery = rule.generativeRecipeQuery
+        if (!recipeQuery.isNullOrBlank()) {
+            GenerativePlayer.playRecipe(
+                context = applicationContext,
+                recipeQuery = recipeQuery,
+                playAudio = rule.playGenerativeAudio,
+                useNotificationUsage = true
+            )
+            return
+        }
 
         val remote = runCatching {
             val f = File(applicationContext.filesDir, "github_catalog_cache.json")

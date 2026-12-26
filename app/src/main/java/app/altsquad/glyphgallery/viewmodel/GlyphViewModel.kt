@@ -502,7 +502,25 @@ class GlyphViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun updateAlertDesign(id: String, designId: String) {
-        _uiState.update { s -> s.copy(alertRules = s.alertRules.map { if (it.id == id) it.copy(designId = designId) else it }) }
+        _uiState.update { s ->
+            s.copy(
+                alertRules = s.alertRules.map {
+                    if (it.id == id) it.copy(designId = designId, generativeRecipeQuery = null, playGenerativeAudio = false) else it
+                }
+            )
+        }
+        persist()
+    }
+
+    fun updateAlertGenerative(id: String, recipeQuery: String?, playAudio: Boolean) {
+        _uiState.update { s ->
+            s.copy(
+                alertRules = s.alertRules.map {
+                    if (it.id == id) it.copy(generativeRecipeQuery = recipeQuery, playGenerativeAudio = playAudio) else it
+                },
+                toastMessage = if (recipeQuery != null) "Генеративный рецепт привязан к алерту" else "Рецепт отвязан"
+            )
+        }
         persist()
     }
 
@@ -528,7 +546,33 @@ class GlyphViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setTriggerDesign(id: String, designId: String) {
-        _uiState.update { s -> s.copy(triggerRules = s.triggerRules.map { if (it.id == id) it.copy(designId = designId) else it }) }
+        _uiState.update { s ->
+            s.copy(
+                triggerRules = s.triggerRules.map {
+                    if (it.id == id) it.copy(designId = designId, generativeRecipeQuery = null, playGenerativeAudio = false) else it
+                }
+            )
+        }
+        persist()
+    }
+
+    fun setTriggerGenerative(id: String, recipeQuery: String?, playAudio: Boolean) {
+        _uiState.update { s ->
+            s.copy(
+                triggerRules = s.triggerRules.map {
+                    if (it.id == id) it.copy(generativeRecipeQuery = recipeQuery, playGenerativeAudio = playAudio) else it
+                },
+                toastMessage = if (recipeQuery != null) "Генеративный рецепт привязан к триггеру" else "Рецепт отвязан"
+            )
+        }
+        persist()
+    }
+
+    fun saveDraftDesign(design: GlyphDesign) {
+        _uiState.update { s ->
+            val others = s.drafts.filterNot { it.id == design.id }
+            s.copy(drafts = listOf(design) + others, toastMessage = "Сохранено в «Дизайны»: ${design.title}")
+        }
         persist()
     }
 

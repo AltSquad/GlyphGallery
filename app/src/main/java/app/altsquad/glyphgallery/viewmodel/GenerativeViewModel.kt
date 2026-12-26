@@ -1,10 +1,17 @@
 package app.altsquad.glyphgallery.viewmodel
 
 import android.app.Application
+import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.net.Uri
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.altsquad.glyphgallery.generative.audio.AudioRenderer
+import app.altsquad.glyphgallery.generative.audio.GeneratedBundle
+import app.altsquad.glyphgallery.generative.audio.GeneratedBundleDetectedException
+import app.altsquad.glyphgallery.generative.audio.GeneratedBundleImporter
+import app.altsquad.glyphgallery.generative.audio.GeneratedBundleTrack
 import app.altsquad.glyphgallery.generative.audio.SampleBank
 import app.altsquad.glyphgallery.generative.audio.SampleBankStatus
 import app.altsquad.glyphgallery.generative.core.AudioMixer
@@ -19,13 +26,17 @@ import app.altsquad.glyphgallery.generative.core.GlyphRecipe
 import app.altsquad.glyphgallery.generative.core.SeedGenerator
 import app.altsquad.glyphgallery.generative.core.TriggerExtractor
 import app.altsquad.glyphgallery.generative.core.TriggerFrame
+import app.altsquad.glyphgallery.model.GlyphDesign
 import app.altsquad.glyphgallery.model.GlyphDevice
 import app.altsquad.glyphgallery.model.GlyphFrameData
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -50,7 +61,9 @@ data class GenerativeUiState(
     ),
     val previewFrames: List<GlyphFrameData> = emptyList(),
     val triggers: List<TriggerFrame> = emptyList(),
-    val sampleBankStatus: SampleBankStatus = SampleBankStatus()
+    val sampleBankStatus: SampleBankStatus = SampleBankStatus(),
+    val importedBundle: GeneratedBundle? = null,
+    val playingBundleTrackId: String? = null
 ) {
     val frameRange: IntRange get() = GeneratorConfig.frameRangeFor(mode)
     val durationSeconds: Float get() = frameCount.toFloat() / fps.toFloat()
@@ -80,6 +93,8 @@ class GenerativeViewModel(app: Application) : AndroidViewModel(app) {
     private val audioRenderer = AudioRenderer()
     private var lastRenderedPcm: FloatArray = FloatArray(0)
     private var cachedPcmKey: String = ""
+    private var bundleMediaPlayer: MediaPlayer? = null
+    private var bundleMonitorJob: Job? = null
 
     private val _uiState = MutableStateFlow(GenerativeUiState())
     val uiState: StateFlow<GenerativeUiState> = _uiState.asStateFlow()
@@ -107,12 +122,7 @@ class GenerativeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun randomizeSeed() {
         val generated = SeedGenerator.randomSeed(SeedGenerator.DEFAULT_SEED_LENGTH)
-        _uiState.update {
-            it.copy(
-                sourceText = "",
-                seed = generated
-            )
-        }
+        _uiState.update { it.copy(sourceText = "", seed = generated) }
         regenerate()
     }
 
@@ -166,11 +176,18 @@ class GenerativeViewModel(app: Application) : AndroidViewModel(app) {
         regenerate()
     }
 
+    /**
+     * Accepts EITHER:
+     * 1. Raw single-char sample pack (`[0-9A-Za-z].(aif|wav|ogg)`) for synthesis, OR
+     * 2. NothingOS-style generated bundle folder (`NTGenerateRingtone` / `NTGenerateNotification`
+     *    or `GenerateRingtones` / `GenerateNotification` / `GenerateGlyph`).
+     */
     fun importSampleFolder(uri: Uri, onToast: (String) -> Unit) {
         stopPreview()
         viewModelScope.launch {
             _uiState.update { it.copy(isBusy = true) }
-            sampleBank.importFromTreeUri(getApplication(), uri)
+            val sampleResult = sampleBank.importFromTreeUri(getApplication(), uri)
+            sampleResult
                 .onSuccess { status ->
                     cachedPcmKey = ""
                     _uiState.update {
@@ -180,8 +197,23 @@ class GenerativeViewModel(app: Application) : AndroidViewModel(app) {
                     onToast("Импортировано сэмплов: ${status.customSampleCount}/36$note")
                 }
                 .onFailure { err ->
-                    _uiState.update { it.copy(isBusy = false) }
-                    onToast(err.message ?: "Не удалось загрузить папку со сэмплами")
+                    if (err is GeneratedBundleDetectedException) {
+                        GeneratedBundleImporter.importBundle(getApplication(), uri)
+                            .onSuccess { bundle ->
+                                _uiState.update {
+                                    it.copy(isBusy = false, importedBundle = bundle)
+                                }
+                                val vibrNote = if (bundle.hasVibrFolder) " (в т.ч. GenerateVibr)" else ""
+                                onToast("Открыта папка NothingOS «${bundle.folderName}»: ${bundle.tracks.size} трек.$vibrNote")
+                            }
+                            .onFailure { bundleErr ->
+                                _uiState.update { it.copy(isBusy = false) }
+                                onToast(bundleErr.message ?: "Не удалось прочитать папку NothingOS")
+                            }
+                    } else {
+                        _uiState.update { it.copy(isBusy = false) }
+                        onToast(err.message ?: "Не удалось загрузить папку со сэмплами")
+                    }
                 }
         }
     }
@@ -194,6 +226,117 @@ class GenerativeViewModel(app: Application) : AndroidViewModel(app) {
         onToast("Возвращён встроенный банк сэмплов")
     }
 
+    fun clearImportedBundle() {
+        stopPreview()
+        _uiState.update { it.copy(importedBundle = null, playingBundleTrackId = null) }
+    }
+
+    fun toggleBundleTrackPreview(track: GeneratedBundleTrack, onToast: (String) -> Unit) {
+        if (_uiState.value.playingBundleTrackId == track.id) {
+            stopPreview()
+            return
+        }
+        stopPreview()
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBusy = true) }
+            val loadedMatrix = if (track.glyphCsvUri != null) {
+                GeneratedBundleImporter.loadTrackMatrix(getApplication(), track).getOrNull()
+            } else null
+
+            if (loadedMatrix != null && loadedMatrix.frames.isNotEmpty()) {
+                val previewFrames = GenerativeMapping.toDeviceFrames(loadedMatrix, GlyphDevice.PHONE_4A_PRO)
+                _uiState.update {
+                    it.copy(
+                        matrix = loadedMatrix,
+                        previewFrames = previewFrames,
+                        currentFrameIndex = 0,
+                        triggers = TriggerExtractor.extract(loadedMatrix, it.seed.ifBlank { "NOTHING" })
+                    )
+                }
+            }
+
+            _uiState.update { it.copy(isBusy = false, isPlaying = true, playingBundleTrackId = track.id) }
+            val matrixToSync = loadedMatrix
+
+            if (track.audioUri != null) {
+                val mp = runCatching {
+                    MediaPlayer().apply {
+                        setAudioAttributes(
+                            AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_MEDIA)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                                .build()
+                        )
+                        setDataSource(getApplication(), track.audioUri)
+                        prepare()
+                    }
+                }.getOrNull()
+
+                if (mp == null) {
+                    stopPreview()
+                    onToast("Не удалось воспроизвести аудио «${track.audioFileName ?: track.baseName}»")
+                    return@launch
+                }
+
+                bundleMediaPlayer = mp
+                mp.setOnCompletionListener {
+                    if (bundleMediaPlayer === mp) stopPreview()
+                }
+                mp.start()
+                bundleMonitorJob = viewModelScope.launch(Dispatchers.Main.immediate) {
+                    while (isActive && bundleMediaPlayer === mp) {
+                        val posMs = runCatching { mp.currentPosition.toLong() }.getOrDefault(0L)
+                        if (matrixToSync != null && matrixToSync.frames.isNotEmpty()) {
+                            val idx = matrixToSync.frameIndexAt(posMs)
+                            _uiState.update { s -> if (s.playingBundleTrackId == track.id) s.copy(currentFrameIndex = idx) else s }
+                        }
+                        delay(16L)
+                    }
+                }
+            } else if (matrixToSync != null && matrixToSync.frames.isNotEmpty()) {
+                val totalMs = matrixToSync.durationMs.toLong().coerceAtLeast(200L)
+                bundleMonitorJob = viewModelScope.launch(Dispatchers.Main.immediate) {
+                    val start = SystemClock.elapsedRealtime()
+                    while (isActive && _uiState.value.playingBundleTrackId == track.id) {
+                        val posMs = SystemClock.elapsedRealtime() - start
+                        val idx = matrixToSync.frameIndexAt(posMs)
+                        _uiState.update { s -> s.copy(currentFrameIndex = idx) }
+                        if (posMs >= totalMs) break
+                        delay(16L)
+                    }
+                    if (_uiState.value.playingBundleTrackId == track.id) stopPreview()
+                }
+            } else {
+                stopPreview()
+                onToast("В треке нет ни аудио, ни CSV-матрицы")
+            }
+        }
+    }
+
+    fun saveBundleTrackToDrafts(
+        track: GeneratedBundleTrack,
+        targetDevice: GlyphDevice,
+        onSaveDraft: (GlyphDesign) -> Unit,
+        onToast: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBusy = true) }
+            GeneratedBundleImporter.loadTrackMatrix(getApplication(), track)
+                .onSuccess { matrix ->
+                    val design = GeneratedBundleImporter.matrixToDraftDesign(
+                        title = track.baseName,
+                        matrix = matrix,
+                        device = targetDevice
+                    )
+                    onSaveDraft(design)
+                }
+                .onFailure { err ->
+                    onToast(err.message ?: "Нет CSV-матрицы для сохранения")
+                }
+            _uiState.update { it.copy(isBusy = false) }
+        }
+    }
+
     fun togglePreview() {
         if (_uiState.value.isPlaying) {
             stopPreview()
@@ -201,11 +344,13 @@ class GenerativeViewModel(app: Application) : AndroidViewModel(app) {
         }
         val state = _uiState.value
         if (state.seed.isBlank()) return
+        // Ensure preview reflects current generative config (not a previously played bundle track).
+        regenerate()
         viewModelScope.launch {
             val pcm = renderCurrentPcm()
             if (pcm.isEmpty()) return@launch
             val matrix = _uiState.value.matrix
-            _uiState.update { it.copy(isPlaying = true, currentFrameIndex = 0) }
+            _uiState.update { it.copy(isPlaying = true, playingBundleTrackId = null, currentFrameIndex = 0) }
             audioRenderer.playPreview(
                 scope = viewModelScope,
                 samples = pcm,
@@ -226,7 +371,15 @@ class GenerativeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun stopPreview() {
         audioRenderer.stopPreview()
-        _uiState.update { it.copy(isPlaying = false, currentFrameIndex = 0) }
+        bundleMonitorJob?.cancel()
+        bundleMonitorJob = null
+        val mp = bundleMediaPlayer
+        bundleMediaPlayer = null
+        if (mp != null) {
+            runCatching { mp.stop() }
+            runCatching { mp.release() }
+        }
+        _uiState.update { it.copy(isPlaying = false, playingBundleTrackId = null, currentFrameIndex = 0) }
     }
 
     fun exportCsv(uri: Uri, onToast: (String) -> Unit) {
@@ -315,7 +468,7 @@ class GenerativeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
-        audioRenderer.stopPreview()
+        stopPreview()
         super.onCleared()
     }
 }

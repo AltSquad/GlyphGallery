@@ -26,6 +26,8 @@ data class SampleBankStatus(
     val warningNote: String? = null
 )
 
+class GeneratedBundleDetectedException(message: String) : IllegalArgumentException(message)
+
 /**
  * Manages the 36-key Base36 sample bank (`'0'..'9'`, `'A'..'Z'`).
  *
@@ -91,6 +93,8 @@ class SampleBank(
                 )
 
                 val matchedFiles = ArrayList<Triple<Uri, Char, String>>()
+                var sawSubBundleDir = false
+                var sawRenderedFiles = false
                 val cursor = resolver.query(childrenUri, projection, null, null, null)
                     ?: throw IllegalStateException("Папка недоступна для чтения")
 
@@ -103,8 +107,24 @@ class SampleBank(
                         val name = if (nameCol >= 0) c.getString(nameCol) else null
                         val mime = if (mimeCol >= 0) c.getString(mimeCol) else null
                         if (docId.isNullOrBlank() || name.isNullOrBlank()) continue
-                        if (mime == DocumentsContract.Document.MIME_TYPE_DIR) continue
-                        val match = SAMPLE_FILE_REGEX.matchEntire(name.trim()) ?: continue
+                        if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                            val lowerDir = name.lowercase()
+                            if (lowerDir.contains("glyph") || lowerDir.contains("ringtone") ||
+                                lowerDir.contains("notification") || lowerDir.contains("vibr")
+                            ) {
+                                sawSubBundleDir = true
+                            }
+                            continue
+                        }
+                        val trimmed = name.trim()
+                        val match = SAMPLE_FILE_REGEX.matchEntire(trimmed)
+                        if (match == null) {
+                            val lowerFile = trimmed.lowercase()
+                            if (lowerFile.endsWith(".ogg") || lowerFile.endsWith(".csv") || lowerFile.endsWith(".wav") || lowerFile.endsWith(".aif")) {
+                                sawRenderedFiles = true
+                            }
+                            continue
+                        }
                         val key = match.groupValues[1].uppercase()[0]
                         val ext = match.groupValues[2].lowercase()
                         val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
@@ -113,6 +133,11 @@ class SampleBank(
                 }
 
                 if (matchedFiles.isEmpty()) {
+                    if (sawSubBundleDir || sawRenderedFiles) {
+                        throw GeneratedBundleDetectedException(
+                            "Обнаружена папка с готовыми треками NothingOS (не исходные сэмплы 0–9/A–Z)"
+                        )
+                    }
                     throw IllegalArgumentException(
                         "В папке не найдены файлы формата [0-9A-Z].(aif|wav|ogg)"
                     )

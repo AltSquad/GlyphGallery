@@ -110,7 +110,15 @@ fun CreateScreen(
             1 -> DraftsTab(state, vm)
             2 -> PacksTab(state, vm)
             3 -> BookmarksTab(state, vm)
-            else -> GenerativeScreen(settings = state.settings, onToast = vm::showToast)
+            else -> GenerativeScreen(
+                settings = state.settings,
+                alertRules = state.alertRules,
+                triggerRules = state.triggerRules,
+                onAssignAlert = vm::updateAlertGenerative,
+                onAssignTrigger = vm::setTriggerGenerative,
+                onSaveDraft = vm::saveDraftDesign,
+                onToast = vm::showToast
+            )
         }
     }
 }

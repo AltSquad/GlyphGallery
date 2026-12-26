@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import app.altsquad.glyphgallery.data.LocalGlyphStore
+import app.altsquad.glyphgallery.generative.audio.GenerativePlayer
 import app.altsquad.glyphgallery.github.GitHubCatalogCache
 import app.altsquad.glyphgallery.model.GlyphDesign
 import app.altsquad.glyphgallery.model.GlyphDevice
@@ -149,6 +150,16 @@ object GlyphActionManager {
     fun flashTriggerPublic(context: Context, type: TriggerType) {
         val ws = runCatching { LocalGlyphStore(context).load() }.getOrNull() ?: return
         val trig = ws.triggerRules.firstOrNull { it.enabled && it.type == type } ?: return
+        val recipeQuery = trig.generativeRecipeQuery
+        if (!recipeQuery.isNullOrBlank()) {
+            GenerativePlayer.playRecipe(
+                context = context,
+                recipeQuery = recipeQuery,
+                playAudio = trig.playGenerativeAudio,
+                useNotificationUsage = true
+            )
+            return
+        }
         val design = findDesignById(context, ws.drafts, trig.designId) ?: return
         playDesignOnce(context, design)
     }

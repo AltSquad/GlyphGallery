@@ -57,6 +57,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import app.altsquad.glyphgallery.generative.audio.GenerativePlayer
+import app.altsquad.glyphgallery.generative.core.GenerationMode
+import app.altsquad.glyphgallery.generative.core.GeneratorConfig
+import app.altsquad.glyphgallery.generative.core.GlyphGenerationDefaults
+import app.altsquad.glyphgallery.generative.core.GlyphMatrixGenerator
+import app.altsquad.glyphgallery.generative.core.GlyphRecipe
+import app.altsquad.glyphgallery.generative.core.SeedGenerator
 import app.altsquad.glyphgallery.hardware.GlyphMatrixBridge
 import app.altsquad.glyphgallery.model.AlertMode
 import app.altsquad.glyphgallery.model.BeatTheme
@@ -410,16 +417,32 @@ private fun AlertsTab(state: GlyphUiState, vm: GlyphViewModel) {
         itemsIndexed(state.alertRules, key = { _, r -> r.id }) { idx, rule ->
             val design = state.findDesign(rule.designId)
             val alertCtx = LocalContext.current
+            val recipeQuery = rule.generativeRecipeQuery
+            val subtitle = if (!recipeQuery.isNullOrBlank()) {
+                val audioTag = if (rule.playGenerativeAudio) "звук вкл" else "без звука"
+                "${rule.packageFilter} · ${GenerativePlayer.describeRecipe(recipeQuery)} ($audioTag)"
+            } else {
+                "${rule.packageFilter} · ${design?.title ?: "выбрать глиф"} (нажми для смены)"
+            }
             SegmentedSettingRow(
                 index = idx,
                 count = state.alertRules.size,
                 title = rule.name,
-                subtitle = "${rule.packageFilter} · ${design?.title ?: "выбрать глиф"} (нажми для смены)",
+                subtitle = subtitle,
                 onClick = { pickAlertId = rule.id },
                 trailing = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = {
-                            if (design != null) app.altsquad.glyphgallery.hardware.GlyphActionManager.playDesignOnce(alertCtx, design)
+                            if (!recipeQuery.isNullOrBlank()) {
+                                GenerativePlayer.playRecipe(
+                                    context = alertCtx,
+                                    recipeQuery = recipeQuery,
+                                    playAudio = rule.playGenerativeAudio,
+                                    useNotificationUsage = false
+                                )
+                            } else if (design != null) {
+                                app.altsquad.glyphgallery.hardware.GlyphActionManager.playDesignOnce(alertCtx, design)
+                            }
                         }) { Icon(Icons.Rounded.PlayArrow, contentDescription = "Тест") }
                         ExpressiveSwitch(
                             checked = rule.enabled,
@@ -436,10 +459,18 @@ private fun AlertsTab(state: GlyphUiState, vm: GlyphViewModel) {
 
     if (pickAlertId != null) {
         val targetId = pickAlertId!!
-        DesignPickerDialog(
+        val targetRule = state.alertRules.firstOrNull { it.id == targetId }
+        RuleAnimationPickerDialog(
             designs = state.allDesigns + state.drafts,
-            onPick = { d ->
+            initialRecipeQuery = targetRule?.generativeRecipeQuery,
+            initialPlayAudio = targetRule?.playGenerativeAudio ?: true,
+            defaultMode = GenerationMode.NOTIFICATION,
+            onPickDesign = { d ->
                 vm.updateAlertDesign(targetId, d.id)
+                pickAlertId = null
+            },
+            onSaveGenerative = { query, playAudio ->
+                vm.updateAlertGenerative(targetId, query, playAudio)
                 pickAlertId = null
             },
             onDismiss = { pickAlertId = null }
@@ -573,17 +604,34 @@ private fun TriggersTab(state: GlyphUiState, vm: GlyphViewModel) {
         itemsIndexed(state.triggerRules, key = { _, t -> t.id }) { idx, tr ->
             val design = state.findDesign(tr.designId)
             val trigCtx = LocalContext.current
+            val recipeQuery = tr.generativeRecipeQuery
+            val subtitle = if (!recipeQuery.isNullOrBlank()) {
+                val audioTag = if (tr.playGenerativeAudio) "звук вкл" else "без звука"
+                "${GenerativePlayer.describeRecipe(recipeQuery)} ($audioTag)"
+            } else {
+                "${design?.title ?: "выбрать глиф"} · нажми для смены анимации"
+            }
             SegmentedSettingRow(
                 index = idx,
                 count = state.triggerRules.size,
                 title = tr.type.title,
-                subtitle = "${design?.title ?: "выбрать глиф"} · нажми для смены анимации",
+                subtitle = subtitle,
                 onClick = { pickTriggerId = tr.id },
                 trailing = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = {
-                            if (design != null) app.altsquad.glyphgallery.hardware.GlyphActionManager.playDesignOnce(trigCtx, design)
-                            else vm.showToast("Сначала выберите глиф для этого триггера")
+                            if (!recipeQuery.isNullOrBlank()) {
+                                GenerativePlayer.playRecipe(
+                                    context = trigCtx,
+                                    recipeQuery = recipeQuery,
+                                    playAudio = tr.playGenerativeAudio,
+                                    useNotificationUsage = false
+                                )
+                            } else if (design != null) {
+                                app.altsquad.glyphgallery.hardware.GlyphActionManager.playDesignOnce(trigCtx, design)
+                            } else {
+                                vm.showToast("Сначала выберите глиф или рецепт для этого триггера")
+                            }
                         }) { Icon(Icons.Rounded.PlayArrow, contentDescription = "Тест") }
                         ExpressiveSwitch(
                             checked = tr.enabled,
@@ -653,10 +701,22 @@ private fun TriggersTab(state: GlyphUiState, vm: GlyphViewModel) {
 
     if (pickTriggerId != null) {
         val targetId = pickTriggerId!!
-        DesignPickerDialog(
+        val targetRule = state.triggerRules.firstOrNull { it.id == targetId }
+        RuleAnimationPickerDialog(
             designs = state.allDesigns + state.drafts,
-            onPick = { d ->
+            initialRecipeQuery = targetRule?.generativeRecipeQuery,
+            initialPlayAudio = targetRule?.playGenerativeAudio ?: true,
+            defaultMode = if (targetRule?.type == app.altsquad.glyphgallery.model.TriggerType.IN_CALL) {
+                GenerationMode.RINGTONE
+            } else {
+                GenerationMode.NOTIFICATION
+            },
+            onPickDesign = { d ->
                 vm.setTriggerDesign(targetId, d.id)
+                pickTriggerId = null
+            },
+            onSaveGenerative = { query, playAudio ->
+                vm.setTriggerGenerative(targetId, query, playAudio)
                 pickTriggerId = null
             },
             onDismiss = { pickTriggerId = null }
@@ -832,48 +892,174 @@ private fun BeatTab(state: GlyphUiState, vm: GlyphViewModel) {
 }
 
 @Composable
-private fun DesignPickerDialog(
+private fun RuleAnimationPickerDialog(
     designs: List<app.altsquad.glyphgallery.model.GlyphDesign>,
-    onPick: (app.altsquad.glyphgallery.model.GlyphDesign) -> Unit,
+    initialRecipeQuery: String?,
+    initialPlayAudio: Boolean,
+    defaultMode: GenerationMode,
+    onPickDesign: (app.altsquad.glyphgallery.model.GlyphDesign) -> Unit,
+    onSaveGenerative: (recipeQuery: String, playAudio: Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val ctx = LocalContext.current
+    val initialRecipe = remember(initialRecipeQuery) {
+        initialRecipeQuery?.let { runCatching { GlyphRecipe.fromQueryString(it) }.getOrNull() }
+    }
+    var tab by remember { mutableStateOf(if (initialRecipe != null) 1 else 0) }
+    var seed by remember { mutableStateOf(initialRecipe?.seed ?: SeedGenerator.hashString("Nothing")) }
+    var mode by remember { mutableStateOf(initialRecipe?.mode ?: defaultMode) }
+    var engineId by remember { mutableStateOf(initialRecipe?.engineId ?: GlyphGenerationDefaults.ENGINE_SOFT) }
+    var density by remember { mutableFloatStateOf(initialRecipe?.density ?: GlyphGenerationDefaults.DEFAULT_DENSITY) }
+    var playAudio by remember { mutableStateOf(initialPlayAudio) }
+
+    fun currentQuery(): String {
+        val safeSeed = seed.ifBlank { SeedGenerator.hashString("Nothing") }
+        val cfg = GlyphMatrixGenerator.defaultConfig(
+            seed = safeSeed,
+            mode = mode,
+            engineId = engineId,
+            density = density.coerceIn(0.05f, 1f)
+        )
+        return GlyphRecipe.fromConfig(cfg).toQueryString()
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Выберите анимацию") },
+        title = { Text("Анимация и звук") },
         text = {
-            LazyColumn(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                itemsIndexed(designs.distinctBy { it.id }, key = { _, d -> d.id }) { idx, d ->
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.fillMaxWidth().clickable { onPick(d) }
+                ExpressivePillTabs(
+                    titles = listOf("Галерея", "Генератор"),
+                    selectedIndex = tab,
+                    onSelect = { tab = it }
+                )
+                if (tab == 0) {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(300.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            GlyphMatrixCanvas(
-                                device = d.device,
-                                frames = d.frames,
-                                modifier = Modifier.size(38.dp),
-                                isPlaying = false,
-                                fixedFrameIndex = 0,
-                                innerPadding = 3.dp
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(d.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                                Text(d.device.shortName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        itemsIndexed(designs.distinctBy { it.id }, key = { _, d -> d.id }) { _, d ->
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onPickDesign(d) }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    GlyphMatrixCanvas(
+                                        device = d.device,
+                                        frames = d.frames,
+                                        modifier = Modifier.size(38.dp),
+                                        isPlaying = false,
+                                        fixedFrameIndex = 0,
+                                        innerPadding = 3.dp
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(d.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                        Text(d.device.shortName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
                             }
                         }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = seed,
+                            onValueChange = { raw ->
+                                seed = raw.uppercase().filter { it in SeedGenerator.BASE36 }.take(SeedGenerator.DEFAULT_SEED_LENGTH)
+                            },
+                            label = { Text("Сид (Base36)") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        FilledTonalButton(onClick = { seed = SeedGenerator.randomSeed() }) {
+                            Text("Случ.")
+                        }
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(
+                            selected = mode == GenerationMode.NOTIFICATION,
+                            onClick = { mode = GenerationMode.NOTIFICATION },
+                            label = { Text("Уведомл.") },
+                            modifier = Modifier.weight(1f)
+                        )
+                        FilterChip(
+                            selected = mode == GenerationMode.RINGTONE,
+                            onClick = { mode = GenerationMode.RINGTONE },
+                            label = { Text("Рингтон") },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(
+                            selected = engineId == GlyphGenerationDefaults.ENGINE_SOFT,
+                            onClick = { engineId = GlyphGenerationDefaults.ENGINE_SOFT },
+                            label = { Text("1 · Мягкий") },
+                            modifier = Modifier.weight(1f)
+                        )
+                        FilterChip(
+                            selected = engineId == GlyphGenerationDefaults.ENGINE_SHARP,
+                            onClick = { engineId = GlyphGenerationDefaults.ENGINE_SHARP },
+                            label = { Text("2 · Резкий") },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Text("Плотность: ${(density * 100).toInt()}%", style = MaterialTheme.typography.bodySmall)
+                    Slider(
+                        value = density,
+                        onValueChange = { density = it },
+                        valueRange = 0.05f..1f
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Воспроизводить звук", style = MaterialTheme.typography.bodyMedium)
+                        ExpressiveSwitch(checked = playAudio, onCheckedChange = { playAudio = it })
+                    }
+                    FilledTonalButton(
+                        onClick = {
+                            GenerativePlayer.playRecipe(
+                                context = ctx,
+                                recipeQuery = currentQuery(),
+                                playAudio = playAudio,
+                                useNotificationUsage = false
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Тест на матрице")
                     }
                 }
             }
         },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } }
+        confirmButton = {
+            if (tab == 1) {
+                Button(onClick = { onSaveGenerative(currentQuery(), playAudio) }) {
+                    Text("Сохранить")
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Отмена") }
+        }
     )
 }

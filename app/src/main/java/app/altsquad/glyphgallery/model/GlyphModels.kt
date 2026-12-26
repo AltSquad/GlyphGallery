@@ -188,7 +188,9 @@ data class AlertRule(
     val mode: AlertMode = AlertMode.UNTIL_UNLOCK,
     val designId: String,
     val priority: Int = 1,
-    val enabled: Boolean = true
+    val enabled: Boolean = true,
+    val generativeRecipeQuery: String? = null,
+    val playGenerativeAudio: Boolean = false
 )
 
 @Serializable
@@ -197,7 +199,9 @@ data class TriggerRule(
     val type: TriggerType,
     val designId: String,
     val durationMs: Int = 2500,
-    val enabled: Boolean = false
+    val enabled: Boolean = false,
+    val generativeRecipeQuery: String? = null,
+    val playGenerativeAudio: Boolean = false
 )
 
 @Serializable
